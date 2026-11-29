@@ -6,7 +6,7 @@ from dateutil.relativedelta import relativedelta
 from app.strategies import Strategy
 
 class Portfolio:
-    def __init__(self, initial_capital: float, transaction_fee_enabled: bool = False, transaction_fee_type: str = 'percentage', transaction_fee_value: float = 0.0, capital_gains_tax_enabled: bool = False, capital_gains_tax_pct: float = 0.0, margin_enabled: bool = True, sizing_method: str = 'equal'):
+    def __init__(self, initial_capital: float, transaction_fee_enabled: bool = False, transaction_fee_type: str = 'percentage', transaction_fee_value: float = 0.0, capital_gains_tax_enabled: bool = False, capital_gains_tax_pct: float = 0.0, margin_enabled: bool = True, sizing_method: str = 'equal', record_rebalance_history: bool = True):
         self.initial_capital = initial_capital
         self.cash = initial_capital
         self.holdings = {} # {ticker: quantity}
@@ -22,11 +22,11 @@ class Portfolio:
         self.capital_gains_tax_enabled = capital_gains_tax_enabled
         self.capital_gains_tax_pct = capital_gains_tax_pct
         self.annual_realized_pnl = 0.0  # Track annual profit/loss for tax settlement
-        self.annual_realized_pnl = 0.0  # Track annual profit/loss for tax settlement
         self.loss_carryforward = []  # List of (year, remaining_loss) tuples for tax loss carryforward
         self.margin_interest_rate_annual = 0.03 # 3% annual interest on negative cash balance
         self.margin_enabled = margin_enabled
         self.sizing_method = sizing_method
+        self.record_rebalance_history = record_rebalance_history
 
     def get_total_value(self, current_prices: dict) -> float:
         holdings_value = sum(self.holdings.get(t, 0) * p for t, p in current_prices.items() if t in self.holdings)
@@ -178,7 +178,7 @@ class Portfolio:
             self.cash -= tax
         
         # Record tax settlement
-        if tax > 0 or self.annual_realized_pnl != 0 or loss_deductions_applied:
+        if self.record_rebalance_history and (tax > 0 or self.annual_realized_pnl != 0 or loss_deductions_applied):
             self.rebalance_history.append({
                 "date": date,
                 "type": "tax_settlement",
@@ -336,16 +336,17 @@ class Portfolio:
                     if buy_record:
                         bought_performance.append(buy_record)
 
-        rebalance_record = {
-            "date": date,
-            "type": "rebalance",
-            "sold": sold_performance,
-            "bought": bought_performance,
-            "cash": float(self.cash)
-        }
-        if kept_positions:
-            rebalance_record["kept_positions"] = kept_positions
-        self.rebalance_history.append(rebalance_record)
+        if self.record_rebalance_history:
+            rebalance_record = {
+                "date": date,
+                "type": "rebalance",
+                "sold": sold_performance,
+                "bought": bought_performance,
+                "cash": float(self.cash)
+            }
+            if kept_positions:
+                rebalance_record["kept_positions"] = kept_positions
+            self.rebalance_history.append(rebalance_record)
 
     def record_history(self, date, current_prices):
         total_value = self.get_total_value(current_prices)
@@ -365,23 +366,23 @@ class Portfolio:
             interest = abs(self.cash) * daily_rate
             self.cash -= interest
 
-def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float, start_date: str, end_date: str, stop_loss_pct: float = None, smart_stop_loss: bool = False, transaction_fee_enabled: bool = False, transaction_fee_type: str = 'percentage', transaction_fee_value: float = 0.0, capital_gains_tax_enabled: bool = False, capital_gains_tax_pct: float = 0.0, margin_enabled: bool = True, sizing_method: str = 'equal', sell_on_profit_enabled: bool = False, sell_on_profit_threshold_pct: float = None, smart_sell_on_profit_enabled: bool = False, smart_sell_on_profit_threshold_pct: float = None, smart_sell_on_profit_check_freq: int = 1, ticker_groups: List[Dict[str, Any]] = None, market_regime_filter_enabled: bool = False, market_regime_sma_period: int = 200, rebalance_keep_position_enabled: bool = False, rebalance_keep_profit_months: int = 0, rebalance_keep_profit_pct: float = 1.0, rebalance_keep_max_months: int = 5):
+def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float, start_date: str, end_date: str, stop_loss_pct: float = None, smart_stop_loss: bool = False, transaction_fee_enabled: bool = False, transaction_fee_type: str = 'percentage', transaction_fee_value: float = 0.0, capital_gains_tax_enabled: bool = False, capital_gains_tax_pct: float = 0.0, margin_enabled: bool = True, sizing_method: str = 'equal', sell_on_profit_enabled: bool = False, sell_on_profit_threshold_pct: float = None, smart_sell_on_profit_enabled: bool = False, smart_sell_on_profit_threshold_pct: float = None, smart_sell_on_profit_check_freq: int = 1, ticker_groups: List[Dict[str, Any]] = None, market_regime_filter_enabled: bool = False, market_regime_sma_period: int = 200, rebalance_keep_position_enabled: bool = False, rebalance_keep_profit_months: int = 0, rebalance_keep_profit_pct: float = 1.0, rebalance_keep_max_months: int = 5, verbose: bool = True, record_rebalance_history: bool = True, precomputed_close_prices: pd.DataFrame = None, var_cache: dict = None):
     # Preprocessing to get Close prices only
-    if isinstance(data.columns, pd.MultiIndex):
-        try:
-            close_prices = data.xs('Close', level=1, axis=1)
-        except KeyError:
-            try:
-                close_prices = data['Close']
-            except KeyError:
-                 raise ValueError("Could not find 'Close' prices in data")
+    if precomputed_close_prices is not None:
+        full_close_prices = precomputed_close_prices
     else:
-        close_prices = data
-    
-    # Keep full history for VaR calculation
-    full_close_prices = close_prices.copy()
+        if isinstance(data.columns, pd.MultiIndex):
+            try:
+                full_close_prices = data.xs('Close', level=1, axis=1)
+            except KeyError:
+                try:
+                    full_close_prices = data['Close']
+                except KeyError:
+                     raise ValueError("Could not find 'Close' prices in data")
+        else:
+            full_close_prices = data
 
-    close_prices = close_prices.loc[start_date:end_date]
+    close_prices = full_close_prices.loc[start_date:end_date]
     
     # Pre-calculate Market Regime Filter (S&P 500 SMA)
     gspc_regime = None
@@ -391,21 +392,24 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
             gspc_sma = gspc_series.rolling(window=market_regime_sma_period).mean()
             # Align with the backtest date range
             gspc_regime = gspc_sma.loc[start_date:end_date]
-            print(f"Market Regime Filter enabled (S&P 500 SMA {market_regime_sma_period})")
+            if verbose:
+                print(f"Market Regime Filter enabled (S&P 500 SMA {market_regime_sma_period})")
         else:
-            print("Warning: Market Regime Filter enabled but '^GSPC' not found in data. Skipping filter.")
+            if verbose:
+                print("Warning: Market Regime Filter enabled but '^GSPC' not found in data. Skipping filter.")
     
-    print(f"Starting backtest from {start_date} to {end_date} with initial capital {initial_capital}")
-    if stop_loss_pct:
-        print(f"Stop Loss enabled: {stop_loss_pct*100}% (Smart: {smart_stop_loss})")
-    if transaction_fee_enabled:
-        print(f"Transaction Fee enabled: {transaction_fee_value}{'%' if transaction_fee_type == 'percentage' else ' (fixed)'}")
-    if capital_gains_tax_enabled:
-        print(f"Capital Gains Tax enabled: {capital_gains_tax_pct}%")
-    
-    print(f"Margin Trading enabled: {margin_enabled}")
-    if smart_sell_on_profit_enabled:
-        print(f"Smart Sell on Profit enabled: {smart_sell_on_profit_threshold_pct*100}%")
+    if verbose:
+        print(f"Starting backtest from {start_date} to {end_date} with initial capital {initial_capital}")
+        if stop_loss_pct:
+            print(f"Stop Loss enabled: {stop_loss_pct*100}% (Smart: {smart_stop_loss})")
+        if transaction_fee_enabled:
+            print(f"Transaction Fee enabled: {transaction_fee_value}{'%' if transaction_fee_type == 'percentage' else ' (fixed)'}")
+        if capital_gains_tax_enabled:
+            print(f"Capital Gains Tax enabled: {capital_gains_tax_pct}%")
+        
+        print(f"Margin Trading enabled: {margin_enabled}")
+        if smart_sell_on_profit_enabled:
+            print(f"Smart Sell on Profit enabled: {smart_sell_on_profit_threshold_pct*100}%")
     
     # Prepare keep-position config
     keep_position_config = None
@@ -416,7 +420,8 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
             'profit_pct': rebalance_keep_profit_pct,
             'max_months': rebalance_keep_max_months
         }
-        print(f"Rebalance Keep Position enabled: profit_months={rebalance_keep_profit_months}, profit_pct={rebalance_keep_profit_pct}%, max_months={rebalance_keep_max_months}")
+        if verbose:
+            print(f"Rebalance Keep Position enabled: profit_months={rebalance_keep_profit_months}, profit_pct={rebalance_keep_profit_pct}%, max_months={rebalance_keep_max_months}")
     
     # Calculate rebalance period in months for extended_months tracking
     rebalance_period_months = strategy.rebalance_period
@@ -427,15 +432,18 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
             rebalance_period_months = max(1, (strategy.rebalance_period * 7) // 30)
         # else 'months' -> already correct
     
-    portfolio = Portfolio(initial_capital, transaction_fee_enabled, transaction_fee_type, transaction_fee_value, capital_gains_tax_enabled, capital_gains_tax_pct, margin_enabled, sizing_method)
+    portfolio = Portfolio(initial_capital, transaction_fee_enabled, transaction_fee_type, transaction_fee_value, capital_gains_tax_enabled, capital_gains_tax_pct, margin_enabled, sizing_method, record_rebalance_history=record_rebalance_history)
     last_rebalance_date = None
     prev_prices = None
     
     today_index = 0
     
-    # Sort ticker groups by date descending for easier matching
+    # Sort ticker groups by date descending and pre-convert tickers to frozensets
     if ticker_groups:
-        sorted_groups = sorted(ticker_groups, key=lambda x: x['valid_from'], reverse=True)
+        sorted_groups = [
+            (g['valid_from'], frozenset(g['tickers']))
+            for g in sorted(ticker_groups, key=lambda x: x['valid_from'], reverse=True)
+        ]
     else:
         sorted_groups = []
 
@@ -458,9 +466,9 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
         active_tickers = None
         if sorted_groups:
             date_str = date.strftime('%Y-%m-%d')
-            for group in sorted_groups:
-                if group['valid_from'] <= date_str:
-                    active_tickers = set(group['tickers'])
+            for valid_from, group_tickers in sorted_groups:
+                if valid_from <= date_str:
+                    active_tickers = group_tickers
                     break
         
         # Filter current_prices based on active group - REMOVED to allow holding/selling of tickers not in active group
@@ -525,7 +533,7 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
                                              # Skip buy during bear market
                                              pass
 
-                 if sold_performance or bought_performance:
+                 if record_rebalance_history and (sold_performance or bought_performance):
                      portfolio.rebalance_history.append({
                          "date": date,
                          "type": "stop_loss_smart" if smart_stop_loss else "stop_loss",
@@ -595,7 +603,7 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
                                         # Skip buy during bear market
                                         pass
                 
-                if sold_performance or bought_performance:
+                if record_rebalance_history and (sold_performance or bought_performance):
                     portfolio.rebalance_history.append({
                         "date": date,
                         "type": "smart_sell_on_profit",
@@ -627,7 +635,7 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
                          if record:
                              sold_performance[ticker] = record
                  
-                 if sold_performance:
+                 if record_rebalance_history and sold_performance:
                      portfolio.rebalance_history.append({
                          "date": date,
                          "type": "sell_on_profit",
@@ -643,10 +651,12 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
             if last_rebalance_date is None or last_rebalance_date.year < date.year:
                 annual_pnl = portfolio.annual_realized_pnl
                 portfolio.settle_annual_tax(date)
-                print(f"[{date.date()}] Annual tax settlement: PnL={annual_pnl:.2f}, Tax enabled={capital_gains_tax_enabled}")
+                if verbose:
+                    print(f"[{date.date()}] Annual tax settlement: PnL={annual_pnl:.2f}, Tax enabled={capital_gains_tax_enabled}")
         
         if strategy.should_rebalance(date, last_rebalance_date):
-            print(f"[{date.date()}] Rebalancing...")
+            if verbose:
+                print(f"[{date.date()}] Rebalancing...")
             available_tickers = [t for t, p in current_prices.items() if not pd.isna(p)]
             
             # Apply Ticker Group filtering for NEW selections
@@ -654,45 +664,54 @@ def run_backtest(strategy: Strategy, data: pd.DataFrame, initial_capital: float,
                 available_tickers = [t for t in available_tickers if t in active_tickers]
                 
             target_tickers_with_scores = strategy.select_tickers(available_tickers, date)
-            print(f"  Target tickers: {target_tickers_with_scores}")
-            # Calculate VaR for target tickers
+            if verbose:
+                print(f"  Target tickers: {target_tickers_with_scores}")
+            # Calculate VaR for target tickers only when needed (var sizing or detailed history)
             var_map = {}
-            lookback_days = 252
-            
-            # Get historical data up to this date (exclusive of today for calculation? or inclusive?)
-            # Usually VaR is calculated on past returns.
-            # We use data up to 'date'.
-            
-            # Optimization: Pre-calculate or slice efficiently
-            # We need ~252 rows ending at 'date'
-            
-            # Find integer location of current date in full_close_prices
-            if date in full_close_prices.index:
-                current_loc = full_close_prices.index.get_loc(date)
-                start_loc = max(0, current_loc - lookback_days)
-                # Slice: start_loc to current_loc (inclusive or exclusive?)
-                # We want past 252 days.
-                history_window = full_close_prices.iloc[start_loc : current_loc + 1]
+            if sizing_method == 'var' or record_rebalance_history:
+                lookback_days = 252
+                history_window = None
                 
                 for ticker, _ in target_tickers_with_scores:
-                    if ticker in history_window.columns:
+                    cache_key = (date, ticker)
+                    if var_cache is not None and cache_key in var_cache:
+                        cached_var = var_cache[cache_key]
+                        if cached_var is not None:
+                            var_map[ticker] = cached_var
+                        continue
+
+                    if history_window is None:
+                        if date in full_close_prices.index:
+                            current_loc = full_close_prices.index.get_loc(date)
+                            start_loc = max(0, current_loc - lookback_days)
+                            history_window = full_close_prices.iloc[start_loc : current_loc + 1]
+                        else:
+                            history_window = False
+
+                    computed_var = None
+                    if history_window is not False and ticker in history_window.columns:
                         series = history_window[ticker].dropna()
                         if len(series) > 1:
                             returns = series.pct_change().dropna()
                             if not returns.empty:
                                 # 95% Confidence VaR (5th percentile)
-                                 var_95 = np.percentile(returns, 5)
-                                 var_map[ticker] = var_95
+                                computed_var = float(np.percentile(returns, 5))
+                                var_map[ticker] = computed_var
+
+                    if var_cache is not None:
+                        var_cache[cache_key] = computed_var
 
             portfolio.rebalance(target_tickers_with_scores, current_prices, date, var_map, should_buy=is_bull_market, keep_position_config=keep_position_config, full_close_prices=full_close_prices, rebalance_period_months=rebalance_period_months)
             last_rebalance_date = date
-            print(f"  Portfolio Value: {portfolio.get_total_value(current_prices):.2f}")
+            if verbose:
+                print(f"  Portfolio Value: {portfolio.get_total_value(current_prices):.2f}")
         
         portfolio.apply_daily_interest()
         portfolio.record_history(date, current_prices)
         prev_prices = current_prices
         
-    print("Backtest completed.")
+    if verbose:
+        print("Backtest completed.")
     return portfolio
 
 
@@ -863,4 +882,40 @@ def calculate_metrics(portfolio: Portfolio):
         "monthly_returns": monthly_returns_dict,
         "history": history_records,
         "rebalance_history": combined_history
+    }
+
+
+def calculate_fast_metrics(portfolio: Portfolio) -> dict:
+    """
+    Lightweight metrics calculation for optimization runs.
+    Computes only total_return, cagr, max_drawdown, and final_value directly in NumPy.
+    """
+    if not portfolio.history:
+        return {}
+
+    values = np.fromiter(
+        (h["total_value"] for h in portfolio.history),
+        dtype=np.float64,
+        count=len(portfolio.history),
+    )
+    start_value = values[0]
+    end_value = values[-1]
+    total_return = (end_value - start_value) / start_value
+
+    days = (portfolio.history[-1]["date"] - portfolio.history[0]["date"]).days
+    years = days / 365.25
+    if years > 0:
+        cagr = (end_value / start_value) ** (1 / years) - 1
+    else:
+        cagr = 0.0
+
+    running_max = np.maximum.accumulate(values)
+    drawdown = (values - running_max) / running_max
+    max_drawdown = float(drawdown.min())
+
+    return {
+        "total_return": float(total_return),
+        "cagr": float(cagr),
+        "max_drawdown": max_drawdown,
+        "final_value": float(end_value),
     }

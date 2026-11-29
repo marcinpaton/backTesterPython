@@ -43,7 +43,7 @@ class RandomSelectionStrategy(Strategy):
             return days_diff >= (self.rebalance_period * 30)
 
 class MomentumStrategy(Strategy):
-    def __init__(self, n_tickers: int, rebalance_period: int, rebalance_period_unit: str, data: pd.DataFrame, lookback_days: int = 30, filter_negative_momentum: bool = False, sma_period: int = -1):
+    def __init__(self, n_tickers: int, rebalance_period: int, rebalance_period_unit: str, data: pd.DataFrame, lookback_days: int = 30, filter_negative_momentum: bool = False, sma_period: int = -1, verbose: bool = True, ranking_cache: dict = None, precomputed_close_prices: pd.DataFrame = None):
         self.n_tickers = n_tickers
         self.rebalance_period = rebalance_period
         self.rebalance_period_unit = rebalance_period_unit
@@ -51,7 +51,9 @@ class MomentumStrategy(Strategy):
         self.lookback_days = lookback_days
         self.filter_negative_momentum = filter_negative_momentum
         self.sma_period = sma_period
-        self.close_prices = self._get_close_prices(data)
+        self.verbose = verbose
+        self.ranking_cache = ranking_cache
+        self.close_prices = precomputed_close_prices if precomputed_close_prices is not None else self._get_close_prices(data)
 
     def _get_close_prices(self, data: pd.DataFrame) -> pd.DataFrame:
         # Helper to extract Close prices
@@ -129,8 +131,9 @@ class MomentumStrategy(Strategy):
                 ret = (end_price - start_price) / start_price
                 
                 # Print calculation logs
-                print(f"[{ticker}] Momentum Calculation: ({end_price:.2f} - {start_price:.2f}) / {start_price:.2f} = {ret:.4f} "
-                      f"(Dates: {start_dt.strftime('%Y-%m-%d')} to {end_dt.strftime('%Y-%m-%d')}, Period: {self.lookback_days} trading days)")
+                if self.verbose:
+                    print(f"[{ticker}] Momentum Calculation: ({end_price:.2f} - {start_price:.2f}) / {start_price:.2f} = {ret:.4f} "
+                          f"(Dates: {start_dt.strftime('%Y-%m-%d')} to {end_dt.strftime('%Y-%m-%d')}, Period: {self.lookback_days} trading days)")
                 
                 # Filter negative momentum if enabled
                 if self.filter_negative_momentum and ret < 0:
@@ -162,6 +165,16 @@ class MomentumStrategy(Strategy):
         return detailed_scores
 
     def select_tickers(self, available_tickers: list[str], current_date: datetime) -> list[tuple[str, float]]:
+        if self.ranking_cache is not None:
+            cache_key = (current_date, tuple(available_tickers))
+            cached = self.ranking_cache.get(cache_key)
+            if cached is not None:
+                return cached[:self.n_tickers]
+            detailed_scores = self.get_detailed_momentum(available_tickers, current_date)
+            full_ranking = [(item['ticker'], item['momentum']) for item in detailed_scores]
+            self.ranking_cache[cache_key] = full_ranking
+            return full_ranking[:self.n_tickers]
+
         detailed_scores = self.get_detailed_momentum(available_tickers, current_date)
         
         # Convert to expected format list[tuple[str, float]]
@@ -184,13 +197,15 @@ class MomentumStrategy(Strategy):
             return days_diff >= (self.rebalance_period * 30)
 
 class ScoringStrategy(Strategy):
-    def __init__(self, n_tickers: int, rebalance_period: int, rebalance_period_unit: str, data: pd.DataFrame):
+    def __init__(self, n_tickers: int, rebalance_period: int, rebalance_period_unit: str, data: pd.DataFrame, verbose: bool = True, ranking_cache: dict = None, precomputed_close_prices: pd.DataFrame = None):
         self.n_tickers = n_tickers
         self.rebalance_period = rebalance_period
         self.rebalance_period_unit = rebalance_period_unit
         self.data = data
+        self.verbose = verbose
+        self.ranking_cache = ranking_cache
         # Forward fill to handle missing data (holidays, etc.)
-        self.close_prices = self._get_close_prices(data).ffill()
+        self.close_prices = precomputed_close_prices if precomputed_close_prices is not None else self._get_close_prices(data).ffill()
 
     def _get_close_prices(self, data: pd.DataFrame) -> pd.DataFrame:
         # Helper to extract Close prices
@@ -221,7 +236,16 @@ class ScoringStrategy(Strategy):
             return 30 * (ret - min_thresh) / (max_thresh - min_thresh)
 
     def select_tickers(self, available_tickers: list[str], current_date: datetime) -> list[tuple[str, float]]:
+        cache_key = None
+        if self.ranking_cache is not None:
+            cache_key = (current_date, tuple(available_tickers))
+            cached = self.ranking_cache.get(cache_key)
+            if cached is not None:
+                return cached[:self.n_tickers]
+
         if current_date not in self.close_prices.index:
+            if cache_key is not None:
+                self.ranking_cache[cache_key] = []
             return []
 
         current_prices = self.close_prices.loc[current_date]
@@ -299,6 +323,9 @@ class ScoringStrategy(Strategy):
         # Sort by score descending
         scores.sort(key=lambda x: x[1], reverse=True)
         
+        if cache_key is not None:
+            self.ranking_cache[cache_key] = scores
+
         # Select top N
         selected = scores[:self.n_tickers]
         return selected

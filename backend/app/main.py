@@ -832,7 +832,7 @@ def get_allocation_data(request: ScannerAllocationRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-from app.backtester import run_backtest, calculate_metrics
+from app.backtester import run_backtest, calculate_metrics, calculate_fast_metrics
 from app.strategies import RandomSelectionStrategy, MomentumStrategy, ScoringStrategy
 import pandas as pd
 
@@ -1131,6 +1131,26 @@ def run_optimization_endpoint(request: OptimizationRequest):
     
     current_test = 0
     last_progress_update = 0
+
+    # Pre-extract Close prices once for the entire optimization run
+    if isinstance(df.columns, pd.MultiIndex):
+        try:
+            precomputed_close_prices = df.xs('Close', level=1, axis=1)
+        except KeyError:
+            try:
+                precomputed_close_prices = df['Close']
+            except KeyError:
+                precomputed_close_prices = df
+    else:
+        precomputed_close_prices = df
+
+    scoring_close_prices = precomputed_close_prices.ffill() if 'scoring' in request.strategies else None
+
+    # Shared caches across all parameter combinations:
+    # - ranking_caches[(strategy_name, lookback_days, filter_neg_mom, sma_period)] -> {(date, tickers): full_sorted_ranking}
+    # - var_cache[(date, ticker)] -> float | None
+    ranking_caches: Dict[Any, Dict[Any, Any]] = {}
+    var_cache: Dict[Any, Any] = {}
     
     try:
         for broker in request.brokers:
@@ -1149,12 +1169,34 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                 for lookback_days in lookback_values:
                                     for filter_neg_mom in filter_values:
                                         for sma_period in sma_values:
+                                            ranking_key = (strategy_name, lookback_days, filter_neg_mom, sma_period)
+                                            ranking_cache = ranking_caches.setdefault(ranking_key, {})
+
                                             for keep_enabled, keep_profit_months, keep_profit_pct, keep_max_months in keep_position_combinations:
                                                 # Create strategy once per parameter combination
                                                 if strategy_name == 'momentum':
-                                                    strategy = MomentumStrategy(n_tickers, rebalance_period, 'months', df, lookback_days, filter_neg_mom, sma_period)
+                                                    strategy = MomentumStrategy(
+                                                        n_tickers,
+                                                        rebalance_period,
+                                                        'months',
+                                                        df,
+                                                        lookback_days,
+                                                        filter_neg_mom,
+                                                        sma_period,
+                                                        verbose=False,
+                                                        ranking_cache=ranking_cache,
+                                                        precomputed_close_prices=precomputed_close_prices,
+                                                    )
                                                 elif strategy_name == 'scoring':
-                                                    strategy = ScoringStrategy(n_tickers, rebalance_period, 'months', df)
+                                                    strategy = ScoringStrategy(
+                                                        n_tickers,
+                                                        rebalance_period,
+                                                        'months',
+                                                        df,
+                                                        verbose=False,
+                                                        ranking_cache=ranking_cache,
+                                                        precomputed_close_prices=scoring_close_prices,
+                                                    )
                                                 else:
                                                     continue
 
@@ -1183,10 +1225,14 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                             rebalance_keep_position_enabled=keep_enabled,
                                                             rebalance_keep_profit_months=keep_profit_months,
                                                             rebalance_keep_profit_pct=keep_profit_pct,
-                                                            rebalance_keep_max_months=keep_max_months
+                                                            rebalance_keep_max_months=keep_max_months,
+                                                            verbose=False,
+                                                            record_rebalance_history=False,
+                                                            precomputed_close_prices=precomputed_close_prices,
+                                                            var_cache=var_cache,
                                                         )
                                                         
-                                                        metrics = calculate_metrics(portfolio)
+                                                        metrics = calculate_fast_metrics(portfolio)
                                                         
                                                         # Store result with parameters
                                                         result = {

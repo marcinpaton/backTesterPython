@@ -1,0 +1,758 @@
+Optimization Results - 2026-11-29 13:18:09
+==================================================
+
+Parameters:
+--------------------
+Date Ranges (14):
+  1. 2020-06-01 -> 2021-05-31
+  2. 2021-06-01 -> 2022-05-31
+  3. 2022-06-01 -> 2023-05-31
+  4. 2023-06-01 -> 2024-05-31
+  5. 2024-06-01 -> 2025-05-31
+  6. 2025-06-01 -> 2026-05-31
+  7. 2026-06-01 -> 2026-11-29
+  8. 2020-01-01 -> 2020-12-31
+  9. 2021-01-01 -> 2021-12-31
+  10. 2022-01-01 -> 2022-12-31
+  11. 2023-01-01 -> 2023-12-31
+  12. 2024-01-01 -> 2024-12-31
+  13. 2025-01-01 -> 2025-12-31
+  14. 2026-01-01 -> 2026-11-29
+Brokers: bossa
+Strategies: momentum
+Sizing Methods: equal
+Margin Enabled: False
+Filter Negative Momentum: [False]
+
+Ranges:
+N Tickers: min=3.0 max=3.0 step=2.0
+Rebalance Period: min=1.0 max=1.0 step=1.0
+Momentum Lookback: min=120.0 max=120.0 step=20.0
+
+==================================================
+
+Aggregated Results (Sorted by Avg CAGR, Top 300):
+--------------------
+# | Broker | N Tickers | Rebalance | Lookback | Filter Neg Mom | Stop Loss | Strategy | Sizing | Periods | Avg CAGR | Median CAGR | Min CAGR | Worst DD | Win Rate
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+1 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 14/14 | 50.86% | 62.14% | -56.39% | -47.65% | 64%
+
+==================================================
+
+Top 300 Results:
+--------------------
+# | Date Range | Broker | N Tickers | Rebalance | Lookback | Filter Neg Mom | Stop Loss | Strategy | Sizing | CAGR | Max DD | Final Value
+-----------------------------------------------------------------------------------------------------------------------------------------
+6 | 2025-06-01 → 2026-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 227.45% | -19.63% | $32203.95
+8 | 2020-01-01 → 2020-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 105.04% | -27.68% | $20434.92
+1 | 2020-06-01 → 2021-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 93.86% | -27.12% | $19286.06
+13 | 2025-01-01 → 2025-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 86.39% | -35.51% | $18546.16
+12 | 2024-01-01 → 2024-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 84.46% | -26.46% | $18386.93
+11 | 2023-01-01 → 2023-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 73.57% | -12.29% | $17196.25
+14 | 2026-01-01 → 2026-11-29 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 69.14% | -47.65% | $16032.48
+5 | 2024-06-01 → 2025-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 55.14% | -37.10% | $15389.84
+4 | 2023-06-01 → 2024-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | 51.29% | -16.72% | $15082.02
+3 | 2022-06-01 → 2023-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | -3.69% | -32.09% | $9604.38
+9 | 2021-01-01 → 2021-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | -15.58% | -30.73% | $8422.72
+10 | 2022-01-01 → 2022-12-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | -28.69% | -33.89% | $7138.78
+2 | 2021-06-01 → 2022-05-31 | bossa | 3 | 1 | 120 | No | - | momentum | equal | -29.92% | -45.19% | $6996.08
+7 | 2026-06-01 → 2026-11-29 | bossa | 3 | 1 | 120 | No | - | momentum | equal | -56.39% | -43.18% | $6639.99
+
+================================================================================
+# JSON DATA (for re-loading results)
+================================================================================
+{
+  "total_tests": 14,
+  "completed_tests": 14,
+  "date_ranges": [
+    {
+      "start_date": "2020-06-01",
+      "end_date": "2021-05-31",
+      "label": "2020-06-01 \u2192 2021-05-31"
+    },
+    {
+      "start_date": "2021-06-01",
+      "end_date": "2022-05-31",
+      "label": "2021-06-01 \u2192 2022-05-31"
+    },
+    {
+      "start_date": "2022-06-01",
+      "end_date": "2023-05-31",
+      "label": "2022-06-01 \u2192 2023-05-31"
+    },
+    {
+      "start_date": "2023-06-01",
+      "end_date": "2024-05-31",
+      "label": "2023-06-01 \u2192 2024-05-31"
+    },
+    {
+      "start_date": "2024-06-01",
+      "end_date": "2025-05-31",
+      "label": "2024-06-01 \u2192 2025-05-31"
+    },
+    {
+      "start_date": "2025-06-01",
+      "end_date": "2026-05-31",
+      "label": "2025-06-01 \u2192 2026-05-31"
+    },
+    {
+      "start_date": "2026-06-01",
+      "end_date": "2026-11-29",
+      "label": "2026-06-01 \u2192 2026-11-29"
+    },
+    {
+      "start_date": "2020-01-01",
+      "end_date": "2020-12-31",
+      "label": "2020-01-01 \u2192 2020-12-31"
+    },
+    {
+      "start_date": "2021-01-01",
+      "end_date": "2021-12-31",
+      "label": "2021-01-01 \u2192 2021-12-31"
+    },
+    {
+      "start_date": "2022-01-01",
+      "end_date": "2022-12-31",
+      "label": "2022-01-01 \u2192 2022-12-31"
+    },
+    {
+      "start_date": "2023-01-01",
+      "end_date": "2023-12-31",
+      "label": "2023-01-01 \u2192 2023-12-31"
+    },
+    {
+      "start_date": "2024-01-01",
+      "end_date": "2024-12-31",
+      "label": "2024-01-01 \u2192 2024-12-31"
+    },
+    {
+      "start_date": "2025-01-01",
+      "end_date": "2025-12-31",
+      "label": "2025-01-01 \u2192 2025-12-31"
+    },
+    {
+      "start_date": "2026-01-01",
+      "end_date": "2026-11-29",
+      "label": "2026-01-01 \u2192 2026-11-29"
+    }
+  ],
+  "results": [
+    {
+      "test_number": 6,
+      "start_date": "2025-06-01",
+      "end_date": "2026-05-31",
+      "date_range_label": "2025-06-01 \u2192 2026-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 2.2745492230977455,
+      "max_drawdown": -0.19633043620980026,
+      "final_value": 32203.951287568998,
+      "total_return": 2.2296636023407626,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 8,
+      "start_date": "2020-01-01",
+      "end_date": "2020-12-31",
+      "date_range_label": "2020-01-01 \u2192 2020-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 1.0504175992973592,
+      "max_drawdown": -0.2768052282626661,
+      "final_value": 20434.9170243254,
+      "total_return": 1.049410120001957,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 1,
+      "start_date": "2020-06-01",
+      "end_date": "2021-05-31",
+      "date_range_label": "2020-06-01 \u2192 2021-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.9385582158112153,
+      "max_drawdown": -0.27115717907051684,
+      "final_value": 19286.063354685102,
+      "total_return": 0.9341716122034905,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 13,
+      "start_date": "2025-01-01",
+      "end_date": "2025-12-31",
+      "date_range_label": "2025-01-01 \u2192 2025-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.8639371392206165,
+      "max_drawdown": -0.3550665969129917,
+      "final_value": 18546.155786569994,
+      "total_return": 0.8599692369647622,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 12,
+      "start_date": "2024-01-01",
+      "end_date": "2024-12-31",
+      "date_range_label": "2024-01-01 \u2192 2024-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.8446306918369515,
+      "max_drawdown": -0.2645932228263321,
+      "final_value": 18386.929320121897,
+      "total_return": 0.8438578019167032,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 11,
+      "start_date": "2023-01-01",
+      "end_date": "2023-12-31",
+      "date_range_label": "2023-01-01 \u2192 2023-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.7356720627089945,
+      "max_drawdown": -0.12293673512327437,
+      "final_value": 17196.2545339087,
+      "total_return": 0.724571717129699,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 14,
+      "start_date": "2026-01-01",
+      "end_date": "2026-11-29",
+      "date_range_label": "2026-01-01 \u2192 2026-11-29",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.6914161951489775,
+      "max_drawdown": -0.47646108232593215,
+      "final_value": 16032.478797969903,
+      "total_return": 0.6077636436862072,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 5,
+      "start_date": "2024-06-01",
+      "end_date": "2025-05-31",
+      "date_range_label": "2024-06-01 \u2192 2025-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.5513574273208321,
+      "max_drawdown": -0.3709893415098585,
+      "final_value": 15389.842624208202,
+      "total_return": 0.5434507337103631,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 4,
+      "start_date": "2023-06-01",
+      "end_date": "2024-05-31",
+      "date_range_label": "2023-06-01 \u2192 2024-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": 0.5129157614443609,
+      "max_drawdown": -0.16717856094392738,
+      "final_value": 15082.019483010703,
+      "total_return": 0.5124870708150147,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 3,
+      "start_date": "2022-06-01",
+      "end_date": "2023-05-31",
+      "date_range_label": "2022-06-01 \u2192 2023-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": -0.036932966942976764,
+      "max_drawdown": -0.32088094796887284,
+      "final_value": 9604.384026606698,
+      "total_return": -0.036808926135661404,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 9,
+      "start_date": "2021-01-01",
+      "end_date": "2021-12-31",
+      "date_range_label": "2021-01-01 \u2192 2021-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": -0.15583985779523601,
+      "max_drawdown": -0.3072751466257509,
+      "final_value": 8422.719617057002,
+      "total_return": -0.15535028483422078,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 10,
+      "start_date": "2022-01-01",
+      "end_date": "2022-12-31",
+      "date_range_label": "2022-01-01 \u2192 2022-12-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": -0.2868960529515321,
+      "max_drawdown": -0.3388749359805751,
+      "final_value": 7138.7811760561,
+      "total_return": -0.2840848809910753,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 2,
+      "start_date": "2021-06-01",
+      "end_date": "2022-05-31",
+      "date_range_label": "2021-06-01 \u2192 2022-05-31",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": -0.2992255449682971,
+      "max_drawdown": -0.4519264391155295,
+      "final_value": 6996.082786675697,
+      "total_return": -0.29837227503791747,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    },
+    {
+      "test_number": 7,
+      "start_date": "2026-06-01",
+      "end_date": "2026-11-29",
+      "date_range_label": "2026-06-01 \u2192 2026-11-29",
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "cagr": -0.5638660061020988,
+      "max_drawdown": -0.4317802012815368,
+      "final_value": 6639.992121912798,
+      "total_return": -0.33413431166246865,
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    }
+  ],
+  "aggregated_results": [
+    {
+      "broker": "bossa",
+      "n_tickers": 3,
+      "rebalance_period": 1,
+      "stop_loss_pct": null,
+      "strategy": "momentum",
+      "sizing_method": "equal",
+      "margin_enabled": false,
+      "rebalance_keep_position_enabled": false,
+      "periods_completed": 14,
+      "periods_total": 14,
+      "avg_cagr": 0.5086209919376367,
+      "median_cagr": 0.6213868112349048,
+      "min_cagr": -0.5638660061020988,
+      "max_cagr": 2.2745492230977455,
+      "std_cagr": 0.7120234949737889,
+      "avg_max_drawdown": -0.310875432439826,
+      "worst_max_drawdown": -0.47646108232593215,
+      "avg_final_value": 15097.183710048372,
+      "positive_periods": 9,
+      "win_rate": 0.6428571428571429,
+      "runs": [
+        {
+          "test_number": 1,
+          "start_date": "2020-06-01",
+          "end_date": "2021-05-31",
+          "date_range_label": "2020-06-01 \u2192 2021-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.9385582158112153,
+          "max_drawdown": -0.27115717907051684,
+          "final_value": 19286.063354685102,
+          "total_return": 0.9341716122034905,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 2,
+          "start_date": "2021-06-01",
+          "end_date": "2022-05-31",
+          "date_range_label": "2021-06-01 \u2192 2022-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": -0.2992255449682971,
+          "max_drawdown": -0.4519264391155295,
+          "final_value": 6996.082786675697,
+          "total_return": -0.29837227503791747,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 3,
+          "start_date": "2022-06-01",
+          "end_date": "2023-05-31",
+          "date_range_label": "2022-06-01 \u2192 2023-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": -0.036932966942976764,
+          "max_drawdown": -0.32088094796887284,
+          "final_value": 9604.384026606698,
+          "total_return": -0.036808926135661404,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 4,
+          "start_date": "2023-06-01",
+          "end_date": "2024-05-31",
+          "date_range_label": "2023-06-01 \u2192 2024-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.5129157614443609,
+          "max_drawdown": -0.16717856094392738,
+          "final_value": 15082.019483010703,
+          "total_return": 0.5124870708150147,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 5,
+          "start_date": "2024-06-01",
+          "end_date": "2025-05-31",
+          "date_range_label": "2024-06-01 \u2192 2025-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.5513574273208321,
+          "max_drawdown": -0.3709893415098585,
+          "final_value": 15389.842624208202,
+          "total_return": 0.5434507337103631,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 6,
+          "start_date": "2025-06-01",
+          "end_date": "2026-05-31",
+          "date_range_label": "2025-06-01 \u2192 2026-05-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 2.2745492230977455,
+          "max_drawdown": -0.19633043620980026,
+          "final_value": 32203.951287568998,
+          "total_return": 2.2296636023407626,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 7,
+          "start_date": "2026-06-01",
+          "end_date": "2026-11-29",
+          "date_range_label": "2026-06-01 \u2192 2026-11-29",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": -0.5638660061020988,
+          "max_drawdown": -0.4317802012815368,
+          "final_value": 6639.992121912798,
+          "total_return": -0.33413431166246865,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 8,
+          "start_date": "2020-01-01",
+          "end_date": "2020-12-31",
+          "date_range_label": "2020-01-01 \u2192 2020-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 1.0504175992973592,
+          "max_drawdown": -0.2768052282626661,
+          "final_value": 20434.9170243254,
+          "total_return": 1.049410120001957,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 9,
+          "start_date": "2021-01-01",
+          "end_date": "2021-12-31",
+          "date_range_label": "2021-01-01 \u2192 2021-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": -0.15583985779523601,
+          "max_drawdown": -0.3072751466257509,
+          "final_value": 8422.719617057002,
+          "total_return": -0.15535028483422078,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 10,
+          "start_date": "2022-01-01",
+          "end_date": "2022-12-31",
+          "date_range_label": "2022-01-01 \u2192 2022-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": -0.2868960529515321,
+          "max_drawdown": -0.3388749359805751,
+          "final_value": 7138.7811760561,
+          "total_return": -0.2840848809910753,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 11,
+          "start_date": "2023-01-01",
+          "end_date": "2023-12-31",
+          "date_range_label": "2023-01-01 \u2192 2023-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.7356720627089945,
+          "max_drawdown": -0.12293673512327437,
+          "final_value": 17196.2545339087,
+          "total_return": 0.724571717129699,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 12,
+          "start_date": "2024-01-01",
+          "end_date": "2024-12-31",
+          "date_range_label": "2024-01-01 \u2192 2024-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.8446306918369515,
+          "max_drawdown": -0.2645932228263321,
+          "final_value": 18386.929320121897,
+          "total_return": 0.8438578019167032,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 13,
+          "start_date": "2025-01-01",
+          "end_date": "2025-12-31",
+          "date_range_label": "2025-01-01 \u2192 2025-12-31",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.8639371392206165,
+          "max_drawdown": -0.3550665969129917,
+          "final_value": 18546.155786569994,
+          "total_return": 0.8599692369647622,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        },
+        {
+          "test_number": 14,
+          "start_date": "2026-01-01",
+          "end_date": "2026-11-29",
+          "date_range_label": "2026-01-01 \u2192 2026-11-29",
+          "broker": "bossa",
+          "n_tickers": 3,
+          "rebalance_period": 1,
+          "stop_loss_pct": null,
+          "strategy": "momentum",
+          "sizing_method": "equal",
+          "margin_enabled": false,
+          "rebalance_keep_position_enabled": false,
+          "cagr": 0.6914161951489775,
+          "max_drawdown": -0.47646108232593215,
+          "final_value": 16032.478797969903,
+          "total_return": 0.6077636436862072,
+          "momentum_lookback_days": 120,
+          "filter_negative_momentum": false,
+          "sma_period": -1
+        }
+      ],
+      "momentum_lookback_days": 120,
+      "filter_negative_momentum": false,
+      "sma_period": -1
+    }
+  ]
+}
