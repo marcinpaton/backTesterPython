@@ -102,7 +102,7 @@ const TransactionImportModal = ({ onClose, onImport, availableTickers = [] }) =>
                 setSelectedIndices(allIndices);
                 setStep(1);
                 setError(null);
-            } catch (err) {
+            } catch {
                 setError("Failed to parse file.");
             }
         };

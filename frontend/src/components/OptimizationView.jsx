@@ -620,7 +620,7 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => 
                 </div>
             </div>
 
-            <OptimizationResults results={results} onSave={handleSaveResults} startDate={startDate} endDate={endDate} />
+            <OptimizationResults results={results} onSave={handleSaveResults} />
         </div >
     );
 };

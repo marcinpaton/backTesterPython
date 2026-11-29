@@ -240,7 +240,6 @@ function App() {
           <SimulationView />
         ) : (
           <MomentumScanner
-            onDownloadData={handleDownload}
             isLoading={isLoading}
           />
         )}

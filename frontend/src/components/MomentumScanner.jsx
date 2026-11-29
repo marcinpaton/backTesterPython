@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 
-const MomentumScanner = ({ onDownloadData, isLoading: isGlobalLoading }) => {
+const MomentumScanner = ({ isLoading: isGlobalLoading }) => {
     // Date states
     // Default analysis date to today
     const [analysisDate, setAnalysisDate] = useState(new Date().toISOString().split('T')[0]);
@@ -20,18 +20,14 @@ const MomentumScanner = ({ onDownloadData, isLoading: isGlobalLoading }) => {
     const [error, setError] = useState(null);
     const [expandedRow, setExpandedRow] = useState(null); // Ticker of expanded row
     const [marketStatus, setMarketStatus] = useState(null);
-    const [marketLoading, setMarketLoading] = useState(false);
 
     const fetchMarketStatus = async (date) => {
-        setMarketLoading(true);
         try {
             const response = await axios.get(`http://127.0.0.1:8000/api/market_status?date=${date}`);
             setMarketStatus(response.data);
         } catch (err) {
             console.error("Failed to fetch market status:", err);
             setMarketStatus(null);
-        } finally {
-            setMarketLoading(false);
         }
     };
 

@@ -109,10 +109,9 @@ const PortfolioChart = ({ data, onDownloadPrices }) => {
     const [chartType, setChartType] = useState('area'); // 'bar' or 'area'
     const [tooltipMode, setTooltipMode] = useState('price'); // 'price' or 'pnl'
 
-    if (!data || data.length === 0) return <p className="text-gray-500">No performance data available.</p>;
-
     // Identify start of each month for vertical lines
     const startOfMonthDates = useMemo(() => {
+        if (!data || data.length === 0) return [];
         const dates = [];
         let lastMonth = null;
 
@@ -139,6 +138,7 @@ const PortfolioChart = ({ data, onDownloadPrices }) => {
 
     // Prepare data for Bar Chart (Composition)
     const { chartData, tickers } = useMemo(() => {
+        if (!data || data.length === 0) return { chartData: [], tickers: [] };
         const uniqueTickers = new Set();
 
         const transformed = data.map(day => {
@@ -161,6 +161,8 @@ const PortfolioChart = ({ data, onDownloadPrices }) => {
 
         return { chartData: transformed, tickers: Array.from(uniqueTickers) };
     }, [data]);
+
+    if (!data || data.length === 0) return <p className="text-gray-500">No performance data available.</p>;
 
     return (
         <div className="bg-white shadow rounded-lg p-6">

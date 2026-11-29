@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import PortfolioChart from './PortfolioChart';
 import TransactionImportModal from './TransactionImportModal';
 
-const PortfolioView = ({ onBack }) => {
+const PortfolioView = () => {
     const [transactions, setTransactions] = useState([]);
     const [performanceData, setPerformanceData] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -457,11 +457,6 @@ const PortfolioView = ({ onBack }) => {
                                 Previous
                             </button>
                             <div className="flex items-center space-x-1">
-                                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                    // Simple logic to show a window of pages or just first few. 
-                                    // Better: Show current, prev, next, first, last.
-                                    // For now: Simple prev/next with "Page X of Y" is robust enough.
-                                })}
                                 <span className="px-3 py-1 text-sm text-gray-700">
                                     Page {currentPage} of {totalPages}
                                 </span>
