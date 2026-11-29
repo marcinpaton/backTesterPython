@@ -974,7 +974,7 @@ class ScoringConfig(BaseModel):
     test_dd_weight: float = 30.0
 
 class OptimizationRequest(BaseModel):
-    tickers: List[str]
+    tickers: List[str] = []  # Deprecated/unused - ticker universe always comes from ticker groups
     start_date: str
     end_date: str
     brokers: List[str]  # ['bossa', 'interactive_brokers']
@@ -1004,7 +1004,7 @@ class OptimizationRequest(BaseModel):
     walk_forward_end: Optional[str] = None    # Overall end date  
     walk_forward_step_months: Optional[int] = 6  # Step size in months
     walk_forward_dynamic_step: bool = False  # If True, step size is determined by winning strategy's rebalance period
-    use_ticker_groups: bool = False  # If True, use dynamic ticker groups from database
+    use_ticker_groups: bool = True  # Deprecated/ignored - ticker groups from database are always used
 
 # Helper function to run a single backtest for optimization
 def run_single_backtest(df, config, start_date, end_date, margin_enabled, initial_capital=10000, ticker_groups=None):
@@ -1199,13 +1199,11 @@ def run_walk_forward_optimization(request: OptimizationRequest, df):
     if not request.train_months or not request.test_months:
         raise ValueError("Walk-Forward Optimization requires train_months and test_months to be set. Please enable Train/Test Split.")
     
-    # Fetch ticker groups if enabled
-    ticker_groups = None
-    if request.use_ticker_groups:
-        from app.db_tickers import get_all_ticker_groups
-        ticker_groups = get_all_ticker_groups()
-        if not ticker_groups:
-             print("Warning: use_ticker_groups is True but no groups found in Walk-Forward.")
+    # Always use ticker groups from database (same as /api/backtest)
+    from app.db_tickers import get_all_ticker_groups
+    ticker_groups = get_all_ticker_groups()
+    if not ticker_groups:
+         print("Warning: no ticker groups found in Walk-Forward.")
     
     # Run train/test for each window iteratively
     all_window_results = []
@@ -1453,13 +1451,11 @@ def run_optimization_endpoint(request: OptimizationRequest):
     if df is None:
         raise HTTPException(status_code=404, detail="No data found. Please download data first.")
     
-    # Fetch ticker groups if enabled
-    ticker_groups = None
-    if request.use_ticker_groups:
-        from app.db_tickers import get_all_ticker_groups
-        ticker_groups = get_all_ticker_groups()
-        if not ticker_groups:
-             print("Warning: use_ticker_groups is True but no groups found.")
+    # Always use ticker groups from database (same as /api/backtest)
+    from app.db_tickers import get_all_ticker_groups
+    ticker_groups = get_all_ticker_groups()
+    if not ticker_groups:
+         print("Warning: no ticker groups found.")
     
     # Handle Walk-Forward Optimization
     if request.enable_walk_forward:

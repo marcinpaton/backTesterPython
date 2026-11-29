@@ -2,21 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import OptimizationResults from './OptimizationResults';
 
 const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis, results, onLoadResults }) => {
-    const [tickers, setTickers] = useState('');
-    const [useTickerGroups, setUseTickerGroups] = useState(false);
-
-    useEffect(() => {
-        fetch('http://127.0.0.1:8000/api/tickers')
-            .then(res => res.json())
-            .then(data => {
-                if (Array.isArray(data) && data.length > 0) {
-                    setTickers(data.join(', '));
-                }
-            })
-            .catch(err => console.error("Failed to fetch tickers:", err));
-    }, []);
     const [startDate, setStartDate] = useState('2011-01-01');
-    const [endDate, setEndDate] = useState('2025-12-01');
+    const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]); // Same as Backtest tab (today)
 
     // Broker presets
     const [bossaEnabled, setBossaEnabled] = useState(true);
@@ -24,7 +11,7 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
 
     // Number of tickers range
     const [nTickersMin, setNTickersMin] = useState(5);
-    const [nTickersMax, setNTickersMax] = useState(10);
+    const [nTickersMax, setNTickersMax] = useState(5);
     const [nTickersStep, setNTickersStep] = useState(1);
 
     // Stop loss range (optional)
@@ -35,11 +22,11 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
 
     // Rebalance period range (in months)
     const [rebalancePeriodMin, setRebalancePeriodMin] = useState(1);
-    const [rebalancePeriodMax, setRebalancePeriodMax] = useState(6);
+    const [rebalancePeriodMax, setRebalancePeriodMax] = useState(1);
     const [rebalancePeriodStep, setRebalancePeriodStep] = useState(1);
 
     // Momentum lookback period range (in days)
-    const [momentumLookbackMin, setMomentumLookbackMin] = useState(20);
+    const [momentumLookbackMin, setMomentumLookbackMin] = useState(120);
     const [momentumLookbackMax, setMomentumLookbackMax] = useState(120);
     const [momentumLookbackStep, setMomentumLookbackStep] = useState(20);
     const [filterNegativeMomentumEnabled, setFilterNegativeMomentumEnabled] = useState(false); // Test with filter=True
@@ -56,8 +43,8 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
     const [momentumEnabled, setMomentumEnabled] = useState(true);
 
     // Position sizing (multi-select)
-    const [equalWeightEnabled, setEqualWeightEnabled] = useState(false);
-    const [riskParityEnabled, setRiskParityEnabled] = useState(true);
+    const [equalWeightEnabled, setEqualWeightEnabled] = useState(true);
+    const [riskParityEnabled, setRiskParityEnabled] = useState(false);
 
     // Train/Test Split
     const [enableTrainTest, setEnableTrainTest] = useState(true);
@@ -92,7 +79,7 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
     const [walkForwardDynamicStep, setWalkForwardDynamicStep] = useState(true);
 
     // Auto-save
-    const [autoSaveAfterOptimization, setAutoSaveAfterOptimization] = useState(true);
+    const [autoSaveAfterOptimization, setAutoSaveAfterOptimization] = useState(false);
 
 
     // Progress tracking removed
@@ -147,7 +134,6 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
         }
 
         const params = {
-            tickers: tickers.split(',').map(t => t.trim()),
             start_date: startDate,
             end_date: endDate,
             brokers: brokers,
@@ -209,8 +195,7 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
             walk_forward_start: enableTrainTest ? startDate : null,
             walk_forward_end: enableTrainTest ? endDate : null,
             walk_forward_step_months: enableTrainTest ? parseInt(walkForwardStep) : null,
-            walk_forward_dynamic_step: enableTrainTest ? walkForwardDynamicStep : false,
-            use_ticker_groups: useTickerGroups
+            walk_forward_dynamic_step: enableTrainTest ? walkForwardDynamicStep : false
         };
 
         onRunOptimization(params, autoSaveAfterOptimization);
@@ -260,7 +245,6 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
         if (!results) return;
 
         // Reconstruct params object (similar to handleRunOptimization but we need it here)
-        const tickerList = tickers.split(',').map(t => t.trim());
         const brokers = [];
         if (bossaEnabled) brokers.push('bossa');
         if (ibEnabled) brokers.push('ib');
@@ -279,7 +263,6 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
         if (!momentumEnabled && filterNegativeMomentum.length === 0) filterNegativeMomentum.push(false);
 
         const params = {
-            tickers: tickerList,
             start_date: startDate,
             end_date: endDate,
             brokers: brokers,
@@ -340,8 +323,7 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
             enable_walk_forward: enableTrainTest,
             walk_forward_start: enableTrainTest ? startDate : null,
             walk_forward_end: enableTrainTest ? endDate : null,
-            walk_forward_step_months: enableTrainTest ? parseInt(walkForwardStep) : null,
-            use_ticker_groups: useTickerGroups
+            walk_forward_step_months: enableTrainTest ? parseInt(walkForwardStep) : null
         };
 
         try {
@@ -798,33 +780,9 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
 
                 <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                     <h3 className="text-lg font-semibold text-gray-700 mb-3">Tickers</h3>
-
-                    <div className="mb-3">
-                        <label className="flex items-center space-x-2">
-                            <input
-                                type="checkbox"
-                                checked={useTickerGroups}
-                                onChange={(e) => setUseTickerGroups(e.target.checked)}
-                                className="h-4 w-4 text-blue-600 border-gray-300 rounded"
-                            />
-                            <span className="text-sm font-medium text-gray-700">
-                                Use Dynamic Ticker Groups (ignores list below)
-                            </span>
-                        </label>
+                    <div className="p-3 bg-blue-50 text-blue-700 text-sm rounded border border-blue-200">
+                        Using defined Ticker Groups from database. The universe of available tickers will change over time based on group definitions.
                     </div>
-
-                    {useTickerGroups ? (
-                        <div className="p-3 bg-blue-50 text-blue-700 text-sm rounded border border-blue-200 mb-3">
-                            Using defined Ticker Groups from database. The universe of available tickers will change over time based on group definitions.
-                        </div>
-                    ) : (
-                        <textarea
-                            value={tickers}
-                            onChange={(e) => setTickers(e.target.value)}
-                            placeholder="AAPL, MSFT, GOOGL..."
-                            className="w-full h-32 p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
-                        />
-                    )}
                 </div>
 
 
