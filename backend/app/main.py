@@ -943,9 +943,15 @@ class OptimizationRangeRequest(BaseModel):
     max: float
     step: float
 
-class OptimizationRequest(BaseModel):
+class DateRangeItem(BaseModel):
     start_date: str
     end_date: str
+    label: Optional[str] = None
+
+class OptimizationRequest(BaseModel):
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    date_ranges: Optional[List[DateRangeItem]] = None
     brokers: List[str]  # ['bossa', 'interactive_brokers']
     n_tickers_range: OptimizationRangeRequest
     stop_loss_range: Optional[OptimizationRangeRequest] = None
@@ -1070,8 +1076,34 @@ def run_optimization_endpoint(request: OptimizationRequest):
     else:
         keep_position_combinations = [(False, 0, 1.0, 5)]
 
+    # Resolve effective date ranges
+    if request.date_ranges and len(request.date_ranges) > 0:
+        effective_date_ranges = []
+        for idx, dr in enumerate(request.date_ranges):
+            if not dr.start_date or not dr.end_date or dr.start_date >= dr.end_date:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid date range #{idx + 1}: start_date ({dr.start_date}) must be before end_date ({dr.end_date})."
+                )
+            effective_date_ranges.append(DateRangeItem(
+                start_date=dr.start_date,
+                end_date=dr.end_date,
+                label=(dr.label.strip() if dr.label and dr.label.strip() else f"{dr.start_date} → {dr.end_date}")
+            ))
+    elif request.start_date and request.end_date:
+        if request.start_date >= request.end_date:
+            raise HTTPException(status_code=400, detail="start_date must be before end_date.")
+        effective_date_ranges = [DateRangeItem(
+            start_date=request.start_date,
+            end_date=request.end_date,
+            label=f"{request.start_date} → {request.end_date}"
+        )]
+    else:
+        raise HTTPException(status_code=400, detail="At least one date range (or start_date and end_date) must be provided.")
+
     # Generate all combinations
     results = []
+    aggregated_results = []
     strategy_sub_combinations = 0
     for strategy_name in request.strategies:
         if strategy_name == 'momentum':
@@ -1090,7 +1122,8 @@ def run_optimization_endpoint(request: OptimizationRequest):
         len(stop_loss_values) *
         len(request.sizing_methods) *
         strategy_sub_combinations *
-        len(keep_position_combinations)
+        len(keep_position_combinations) *
+        len(effective_date_ranges)
     )
     
     # Initialize progress tracker - removed
@@ -1117,45 +1150,91 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                     for filter_neg_mom in filter_values:
                                         for sma_period in sma_values:
                                             for keep_enabled, keep_profit_months, keep_profit_pct, keep_max_months in keep_position_combinations:
-                                                current_test += 1
-                                                
-                                                # Create strategy
+                                                # Create strategy once per parameter combination
                                                 if strategy_name == 'momentum':
                                                     strategy = MomentumStrategy(n_tickers, rebalance_period, 'months', df, lookback_days, filter_neg_mom, sma_period)
                                                 elif strategy_name == 'scoring':
                                                     strategy = ScoringStrategy(n_tickers, rebalance_period, 'months', df)
                                                 else:
                                                     continue
-                                                
-                                                # Run backtest
-                                                try:
-                                                    portfolio = run_backtest(
-                                                        strategy,
-                                                        df,
-                                                        10000,  # Fixed initial capital
-                                                        request.start_date,
-                                                        request.end_date,
-                                                        stop_loss_pct / 100 if stop_loss_pct else None,
-                                                        False,  # smart_stop_loss
-                                                        broker_config['transaction_fee_enabled'],
-                                                        broker_config['transaction_fee_type'],
-                                                        broker_config['transaction_fee_value'],
-                                                        broker_config['capital_gains_tax_enabled'],
-                                                        broker_config['capital_gains_tax_pct'],
-                                                        request.margin_enabled,
-                                                        sizing_method,
-                                                        ticker_groups=ticker_groups,
-                                                        rebalance_keep_position_enabled=keep_enabled,
-                                                        rebalance_keep_profit_months=keep_profit_months,
-                                                        rebalance_keep_profit_pct=keep_profit_pct,
-                                                        rebalance_keep_max_months=keep_max_months
-                                                    )
+
+                                                combo_runs = []
+                                                for dr in effective_date_ranges:
+                                                    current_test += 1
                                                     
-                                                    metrics = calculate_metrics(portfolio)
-                                                    
-                                                    # Store result with parameters
-                                                    result = {
-                                                        'test_number': current_test,
+                                                    # Run backtest
+                                                    try:
+                                                        portfolio = run_backtest(
+                                                            strategy,
+                                                            df,
+                                                            10000,  # Fixed initial capital
+                                                            dr.start_date,
+                                                            dr.end_date,
+                                                            stop_loss_pct / 100 if stop_loss_pct else None,
+                                                            False,  # smart_stop_loss
+                                                            broker_config['transaction_fee_enabled'],
+                                                            broker_config['transaction_fee_type'],
+                                                            broker_config['transaction_fee_value'],
+                                                            broker_config['capital_gains_tax_enabled'],
+                                                            broker_config['capital_gains_tax_pct'],
+                                                            request.margin_enabled,
+                                                            sizing_method,
+                                                            ticker_groups=ticker_groups,
+                                                            rebalance_keep_position_enabled=keep_enabled,
+                                                            rebalance_keep_profit_months=keep_profit_months,
+                                                            rebalance_keep_profit_pct=keep_profit_pct,
+                                                            rebalance_keep_max_months=keep_max_months
+                                                        )
+                                                        
+                                                        metrics = calculate_metrics(portfolio)
+                                                        
+                                                        # Store result with parameters
+                                                        result = {
+                                                            'test_number': current_test,
+                                                            'start_date': dr.start_date,
+                                                            'end_date': dr.end_date,
+                                                            'date_range_label': dr.label,
+                                                            'broker': broker,
+                                                            'n_tickers': n_tickers,
+                                                            'rebalance_period': rebalance_period,
+                                                            'stop_loss_pct': stop_loss_pct,
+                                                            'strategy': strategy_name,
+                                                            'sizing_method': sizing_method,
+                                                            'margin_enabled': request.margin_enabled,
+                                                            'rebalance_keep_position_enabled': keep_enabled,
+                                                            'cagr': metrics.get('cagr', 0),
+                                                            'max_drawdown': metrics.get('max_drawdown', 0),
+                                                            'final_value': metrics.get('final_value', 0),
+                                                            'total_return': metrics.get('total_return', 0)
+                                                        }
+                                                        
+                                                        if keep_enabled:
+                                                            result['rebalance_keep_profit_months'] = keep_profit_months
+                                                            result['rebalance_keep_profit_pct'] = keep_profit_pct
+                                                            result['rebalance_keep_max_months'] = keep_max_months
+                                                        
+                                                        # Add momentum specific params
+                                                        if strategy_name == 'momentum':
+                                                            result['momentum_lookback_days'] = lookback_days
+                                                            result['filter_negative_momentum'] = filter_neg_mom
+                                                            result['sma_period'] = sma_period
+                                                        
+                                                        results.append(result)
+                                                        combo_runs.append(result)
+                                                    except Exception as e:
+                                                        import traceback
+                                                        print(f"Error in test {current_test} ({dr.start_date}..{dr.end_date}): {e}")
+                                                        traceback.print_exc()
+                                                        # Continue with next combination
+                                                        continue
+
+                                                if combo_runs:
+                                                    cagrs = [r['cagr'] for r in combo_runs]
+                                                    dds = [r['max_drawdown'] for r in combo_runs]
+                                                    final_vals = [r['final_value'] for r in combo_runs]
+                                                    positive_count = sum(1 for c in cagrs if c > 0)
+
+                                                    agg = {
                                                         'broker': broker,
                                                         'n_tickers': n_tickers,
                                                         'rebalance_period': rebalance_period,
@@ -1164,40 +1243,51 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                         'sizing_method': sizing_method,
                                                         'margin_enabled': request.margin_enabled,
                                                         'rebalance_keep_position_enabled': keep_enabled,
-                                                        'cagr': metrics.get('cagr', 0),
-                                                        'max_drawdown': metrics.get('max_drawdown', 0),
-                                                        'final_value': metrics.get('final_value', 0),
-                                                        'total_return': metrics.get('total_return', 0)
+                                                        'periods_completed': len(combo_runs),
+                                                        'periods_total': len(effective_date_ranges),
+                                                        'avg_cagr': float(np.mean(cagrs)),
+                                                        'median_cagr': float(np.median(cagrs)),
+                                                        'min_cagr': float(np.min(cagrs)),
+                                                        'max_cagr': float(np.max(cagrs)),
+                                                        'std_cagr': float(np.std(cagrs)),
+                                                        'avg_max_drawdown': float(np.mean(dds)),
+                                                        'worst_max_drawdown': float(np.min(dds)),
+                                                        'avg_final_value': float(np.mean(final_vals)),
+                                                        'positive_periods': positive_count,
+                                                        'win_rate': positive_count / len(combo_runs),
+                                                        'runs': combo_runs
                                                     }
-                                                    
-                                                    if keep_enabled:
-                                                        result['rebalance_keep_profit_months'] = keep_profit_months
-                                                        result['rebalance_keep_profit_pct'] = keep_profit_pct
-                                                        result['rebalance_keep_max_months'] = keep_max_months
-                                                    
-                                                    # Add momentum specific params
-                                                    if strategy_name == 'momentum':
-                                                        result['momentum_lookback_days'] = lookback_days
-                                                        result['filter_negative_momentum'] = filter_neg_mom
-                                                        result['sma_period'] = sma_period
-                                                    
-                                                    results.append(result)
-                                                except Exception as e:
-                                                    import traceback
-                                                    print(f"Error in test {current_test}: {e}")
-                                                    traceback.print_exc()
-                                                    # Continue with next combination
-                                                    continue
-        
-        # Sort results by CAGR and Max Drawdown (descending)
-        results.sort(key=lambda x: (-x['cagr'], -x['max_drawdown']))
-        
 
+                                                    if keep_enabled:
+                                                        agg['rebalance_keep_profit_months'] = keep_profit_months
+                                                        agg['rebalance_keep_profit_pct'] = keep_profit_pct
+                                                        agg['rebalance_keep_max_months'] = keep_max_months
+
+                                                    if strategy_name == 'momentum':
+                                                        agg['momentum_lookback_days'] = lookback_days
+                                                        agg['filter_negative_momentum'] = filter_neg_mom
+                                                        agg['sma_period'] = sma_period
+
+                                                    aggregated_results.append(agg)
         
+        # Sort flat results by CAGR and Max Drawdown (descending)
+        results.sort(key=lambda x: (-x['cagr'], -x['max_drawdown']))
+        # Sort aggregated results by Avg CAGR (descending) and Worst Max Drawdown (least severe first)
+        aggregated_results.sort(key=lambda x: (-x['avg_cagr'], -x['worst_max_drawdown']))
+
         return {
             'total_tests': total_combinations,
             'completed_tests': len(results),
-            'results': results
+            'date_ranges': [
+                {
+                    'start_date': dr.start_date,
+                    'end_date': dr.end_date,
+                    'label': dr.label
+                }
+                for dr in effective_date_ranges
+            ],
+            'results': results,
+            'aggregated_results': aggregated_results
         }
         
     except Exception as e:
@@ -1227,8 +1317,14 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
             
             f.write("Parameters:\n")
             f.write("-" * 20 + "\n")
-            f.write(f"Start Date: {request.params.start_date}\n")
-            f.write(f"End Date: {request.params.end_date}\n")
+            if request.params.date_ranges and len(request.params.date_ranges) > 0:
+                f.write(f"Date Ranges ({len(request.params.date_ranges)}):\n")
+                for idx, dr in enumerate(request.params.date_ranges, 1):
+                    label_part = f" [{dr.label}]" if dr.label else ""
+                    f.write(f"  {idx}. {dr.start_date} -> {dr.end_date}{label_part}\n")
+            else:
+                f.write(f"Start Date: {request.params.start_date}\n")
+                f.write(f"End Date: {request.params.end_date}\n")
             f.write(f"Brokers: {', '.join(request.params.brokers)}\n")
             f.write(f"Strategies: {', '.join(request.params.strategies)}\n")
             f.write(f"Sizing Methods: {', '.join(request.params.sizing_methods)}\n")
@@ -1244,26 +1340,62 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
             if request.params.rebalance_keep_position_enabled:
                 f.write(f"Keep Profitable Positions: Period={request.params.rebalance_keep_profit_months_range}, MinProfit%={request.params.rebalance_keep_profit_pct_range}, MaxExt={request.params.rebalance_keep_max_months_range}\n")
             
+            if isinstance(request.results, dict):
+                results_list = request.results.get('results', [])
+                agg_list = request.results.get('aggregated_results', [])
+                date_ranges_res = request.results.get('date_ranges', [])
+            elif isinstance(request.results, list):
+                results_list = request.results
+                agg_list = []
+                date_ranges_res = []
+            else:
+                results_list = []
+                agg_list = []
+                date_ranges_res = []
+
+            if agg_list and len(date_ranges_res) > 1:
+                f.write("\n" + "=" * 50 + "\n\n")
+                f.write("Aggregated Results (Sorted by Avg CAGR, Top 300):\n")
+                f.write("-" * 20 + "\n")
+                agg_headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "Periods", "Avg CAGR", "Median CAGR", "Min CAGR", "Worst DD", "Win Rate"]
+                agg_header_str = " | ".join(agg_headers)
+                f.write(agg_header_str + "\n")
+                f.write("-" * len(agg_header_str) + "\n")
+                for idx, agg in enumerate(agg_list[:300], 1):
+                    row = [
+                        str(idx),
+                        str(agg.get('broker', '')),
+                        str(agg.get('n_tickers', '')),
+                        str(agg.get('rebalance_period', '')),
+                        str(agg.get('momentum_lookback_days', '-')),
+                        'Yes' if agg.get('filter_negative_momentum') else 'No' if agg.get('filter_negative_momentum') is False else '-',
+                        f"{agg.get('stop_loss_pct')}%" if agg.get('stop_loss_pct') else '-',
+                        str(agg.get('strategy', '')),
+                        str(agg.get('sizing_method', '')),
+                        f"{agg.get('periods_completed', 0)}/{agg.get('periods_total', 0)}",
+                        f"{agg.get('avg_cagr', 0)*100:.2f}%",
+                        f"{agg.get('median_cagr', 0)*100:.2f}%",
+                        f"{agg.get('min_cagr', 0)*100:.2f}%",
+                        f"{agg.get('worst_max_drawdown', 0)*100:.2f}%",
+                        f"{agg.get('win_rate', 0)*100:.0f}%"
+                    ]
+                    f.write(" | ".join(row) + "\n")
+
             f.write("\n" + "=" * 50 + "\n\n")
             f.write("Top 300 Results:\n")
             f.write("-" * 20 + "\n")
             
-            if isinstance(request.results, dict) and 'results' in request.results:
-                results_list = request.results['results']
-            elif isinstance(request.results, list):
-                results_list = request.results
-            else:
-                results_list = []
-            
             # Header
-            headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "Max DD", "Final Value"]
+            headers = ["#", "Date Range", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "Max DD", "Final Value"]
             header_str = " | ".join(headers)
             f.write(header_str + "\n")
             f.write("-" * len(header_str) + "\n")
             
             for res in results_list[:300]:
+                dr_label = res.get('date_range_label') or (f"{res.get('start_date', '')} -> {res.get('end_date', '')}" if res.get('start_date') else '-')
                 row = [
                     str(res.get('test_number', '')),
+                    str(dr_label),
                     str(res.get('broker', '')),
                     str(res.get('n_tickers', '')),
                     str(res.get('rebalance_period', '')),
