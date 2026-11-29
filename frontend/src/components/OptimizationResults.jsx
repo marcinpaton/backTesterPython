@@ -48,11 +48,16 @@ const OptimizationResults = ({ results, onSave }) => {
         return null;
     }
 
-    const { total_tests, completed_tests } = results;
+    const { total_tests, completed_tests, benchmark_ticker } = results;
 
     const showStopLoss = testResults.some((r) => r.stop_loss_pct != null);
     const showSma = testResults.some((r) => r.sma_period != null && r.sma_period !== -1);
     const showKeepPosition = testResults.some((r) => r.rebalance_keep_position_enabled);
+    const showSp500 = testResults.some((r) => r.sp500_cagr != null);
+
+    const formatPct = (val) => (val != null ? `${(val * 100).toFixed(2)}%` : '-');
+    const formatSignedPct = (val) =>
+        val != null ? `${val >= 0 ? '+' : ''}${(val * 100).toFixed(2)}%` : '-';
 
     const handleAggSort = (key) => {
         if (aggSortKey === key) {
@@ -80,6 +85,7 @@ const OptimizationResults = ({ results, onSave }) => {
         (showStopLoss ? 1 : 0) +
         (showSma ? 1 : 0) +
         (showKeepPosition ? 3 : 0) +
+        (showSp500 ? 2 : 0) + // SP500 CAGR, vs SP500
         6; // Avg CAGR, Median CAGR, Min CAGR, Worst DD, Avg DD, Win Rate
 
     return (
@@ -130,6 +136,16 @@ const OptimizationResults = ({ results, onSave }) => {
                     {dateRanges.length > 1 && (
                         <span className="font-normal text-blue-800 ml-2">
                             ({aggregatedResults.length} parameter sets × {dateRanges.length} date ranges)
+                        </span>
+                    )}
+                    {showSp500 && benchmark_ticker && (
+                        <span className="font-normal text-indigo-800 ml-3">
+                            • Benchmark: <span className="font-semibold">{benchmark_ticker}</span>
+                            {dateRanges.length === 1 && dateRanges[0]?.sp500_cagr != null && (
+                                <span className="ml-1">
+                                    (CAGR: {formatPct(dateRanges[0].sp500_cagr)}, Total: {formatPct(dateRanges[0].sp500_total_return)})
+                                </span>
+                            )}
                         </span>
                     )}
                 </p>
@@ -193,6 +209,22 @@ const OptimizationResults = ({ results, onSave }) => {
                                     >
                                         Avg CAGR{sortIndicator('avg_cagr')}
                                     </th>
+                                    {showSp500 && (
+                                        <>
+                                            <th
+                                                onClick={() => handleAggSort('sp500_avg_cagr')}
+                                                className="px-2 py-3 text-left text-xs font-medium text-indigo-800 uppercase tracking-wider bg-indigo-50 cursor-pointer select-none hover:bg-indigo-100"
+                                            >
+                                                SP500 CAGR{sortIndicator('sp500_avg_cagr')}
+                                            </th>
+                                            <th
+                                                onClick={() => handleAggSort('avg_vs_sp500_cagr')}
+                                                className="px-2 py-3 text-left text-xs font-medium text-indigo-900 uppercase tracking-wider bg-indigo-100 cursor-pointer select-none hover:bg-indigo-200"
+                                            >
+                                                vs SP500{sortIndicator('avg_vs_sp500_cagr')}
+                                            </th>
+                                        </>
+                                    )}
                                     <th
                                         onClick={() => handleAggSort('median_cagr')}
                                         className="px-2 py-3 text-left text-xs font-medium text-green-700 uppercase tracking-wider bg-green-50 cursor-pointer select-none hover:bg-green-100"
@@ -280,6 +312,16 @@ const OptimizationResults = ({ results, onSave }) => {
                                                 <td className="px-2 py-3 text-sm font-bold text-green-800 bg-green-50">
                                                     {(agg.avg_cagr * 100).toFixed(2)}%
                                                 </td>
+                                                {showSp500 && (
+                                                    <>
+                                                        <td className="px-2 py-3 text-sm font-medium text-indigo-800 bg-indigo-50/40">
+                                                            {formatPct(agg.sp500_avg_cagr)}
+                                                        </td>
+                                                        <td className={`px-2 py-3 text-sm font-bold bg-indigo-50 ${agg.avg_vs_sp500_cagr == null ? 'text-gray-500' : agg.avg_vs_sp500_cagr >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                                                            {formatSignedPct(agg.avg_vs_sp500_cagr)}
+                                                        </td>
+                                                    </>
+                                                )}
                                                 <td className="px-2 py-3 text-sm font-semibold text-green-700 bg-green-50/40">
                                                     {(agg.median_cagr * 100).toFixed(2)}%
                                                 </td>
@@ -307,8 +349,17 @@ const OptimizationResults = ({ results, onSave }) => {
                                                                         <th className="px-3 py-2 text-left font-semibold text-gray-600">Start</th>
                                                                         <th className="px-3 py-2 text-left font-semibold text-gray-600">End</th>
                                                                         <th className="px-3 py-2 text-left font-semibold text-green-700">CAGR</th>
+                                                                        {showSp500 && (
+                                                                            <>
+                                                                                <th className="px-3 py-2 text-left font-semibold text-indigo-700">SP500 CAGR</th>
+                                                                                <th className="px-3 py-2 text-left font-semibold text-indigo-900">vs SP500</th>
+                                                                            </>
+                                                                        )}
                                                                         <th className="px-3 py-2 text-left font-semibold text-red-700">Max DD</th>
                                                                         <th className="px-3 py-2 text-left font-semibold text-gray-600">Total Return</th>
+                                                                        {showSp500 && (
+                                                                            <th className="px-3 py-2 text-left font-semibold text-indigo-700">SP500 Total Return</th>
+                                                                        )}
                                                                         <th className="px-3 py-2 text-left font-semibold text-gray-600">Final Value</th>
                                                                     </tr>
                                                                 </thead>
@@ -323,12 +374,27 @@ const OptimizationResults = ({ results, onSave }) => {
                                                                             <td className={`px-3 py-1.5 font-semibold ${run.cagr >= 0 ? 'text-green-700' : 'text-red-700'}`}>
                                                                                 {(run.cagr * 100).toFixed(2)}%
                                                                             </td>
+                                                                            {showSp500 && (
+                                                                                <>
+                                                                                    <td className="px-3 py-1.5 text-indigo-800">
+                                                                                        {formatPct(run.sp500_cagr)}
+                                                                                    </td>
+                                                                                    <td className={`px-3 py-1.5 font-semibold ${run.vs_sp500_cagr == null ? 'text-gray-500' : run.vs_sp500_cagr >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                                                                                        {formatSignedPct(run.vs_sp500_cagr)}
+                                                                                    </td>
+                                                                                </>
+                                                                            )}
                                                                             <td className="px-3 py-1.5 font-semibold text-red-700">
                                                                                 {(run.max_drawdown * 100).toFixed(2)}%
                                                                             </td>
                                                                             <td className="px-3 py-1.5 text-gray-700">
                                                                                 {((run.total_return ?? 0) * 100).toFixed(2)}%
                                                                             </td>
+                                                                            {showSp500 && (
+                                                                                <td className="px-3 py-1.5 text-indigo-800">
+                                                                                    {formatPct(run.sp500_total_return)}
+                                                                                </td>
+                                                                            )}
                                                                             <td className="px-3 py-1.5 text-gray-900">
                                                                                 ${run.final_value.toFixed(2)}
                                                                             </td>
@@ -379,6 +445,12 @@ const OptimizationResults = ({ results, onSave }) => {
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Strategy</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sizing</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-green-50">CAGR</th>
+                                {showSp500 && (
+                                    <>
+                                        <th className="px-3 py-3 text-left text-xs font-medium text-indigo-800 uppercase tracking-wider bg-indigo-50/70">SP500 CAGR</th>
+                                        <th className="px-3 py-3 text-left text-xs font-medium text-indigo-900 uppercase tracking-wider bg-indigo-100/70">vs SP500</th>
+                                    </>
+                                )}
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-red-50">Max DD</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Final Value</th>
                             </tr>
@@ -431,6 +503,16 @@ const OptimizationResults = ({ results, onSave }) => {
                                     <td className="px-3 py-3 text-sm font-semibold text-green-700 bg-green-50">
                                         {(result.cagr * 100).toFixed(2)}%
                                     </td>
+                                    {showSp500 && (
+                                        <>
+                                            <td className="px-3 py-3 text-sm font-medium text-indigo-800 bg-indigo-50/40">
+                                                {formatPct(result.sp500_cagr)}
+                                            </td>
+                                            <td className={`px-3 py-3 text-sm font-semibold bg-indigo-50 ${result.vs_sp500_cagr == null ? 'text-gray-500' : result.vs_sp500_cagr >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                                                {formatSignedPct(result.vs_sp500_cagr)}
+                                            </td>
+                                        </>
+                                    )}
                                     <td className="px-3 py-3 text-sm font-semibold text-red-700 bg-red-50">
                                         {(result.max_drawdown * 100).toFixed(2)}%
                                     </td>

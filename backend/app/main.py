@@ -1146,6 +1146,65 @@ def run_optimization_endpoint(request: OptimizationRequest):
 
     scoring_close_prices = precomputed_close_prices.ffill() if 'scoring' in request.strategies else None
 
+    # Precompute S&P 500 benchmark metrics once per date range.
+    # Prefer ^SP500TR (Total Return, includes dividends) if present with valid data; otherwise fall back to ^GSPC.
+    def _compute_benchmark_for_ticker(ticker: str) -> Optional[Dict[tuple, Dict[str, float]]]:
+        if ticker not in precomputed_close_prices.columns:
+            return None
+        col = precomputed_close_prices[ticker]
+        metrics_map: Dict[tuple, Dict[str, float]] = {}
+        for dr in effective_date_ranges:
+            series = col.loc[dr.start_date:dr.end_date].dropna()
+            if len(series) < 2:
+                return None
+            start_val = float(series.iloc[0])
+            end_val = float(series.iloc[-1])
+            if start_val <= 0 or pd.isna(start_val) or pd.isna(end_val):
+                return None
+            total_ret = (end_val - start_val) / start_val
+            days = (series.index[-1] - series.index[0]).days
+            years = days / 365.25
+            cagr_val = ((end_val / start_val) ** (1 / years) - 1) if years > 0 else 0.0
+            metrics_map[(dr.start_date, dr.end_date)] = {
+                'cagr': float(cagr_val),
+                'total_return': float(total_ret),
+            }
+        return metrics_map
+
+    benchmark_ticker: Optional[str] = None
+    benchmark_by_range: Dict[tuple, Dict[str, float]] = {}
+    for candidate_ticker in ('^SP500TR', '^GSPC'):
+        computed = _compute_benchmark_for_ticker(candidate_ticker)
+        if computed is not None:
+            benchmark_ticker = candidate_ticker
+            benchmark_by_range = computed
+            break
+
+    # Fallback: if neither ticker covered ALL ranges, still compute partial coverage for ^SP500TR or ^GSPC
+    if benchmark_ticker is None:
+        for candidate_ticker in ('^SP500TR', '^GSPC'):
+            if candidate_ticker in precomputed_close_prices.columns:
+                col = precomputed_close_prices[candidate_ticker]
+                partial_map: Dict[tuple, Dict[str, float]] = {}
+                for dr in effective_date_ranges:
+                    series = col.loc[dr.start_date:dr.end_date].dropna()
+                    if len(series) >= 2:
+                        start_val = float(series.iloc[0])
+                        end_val = float(series.iloc[-1])
+                        if start_val > 0 and not pd.isna(start_val) and not pd.isna(end_val):
+                            total_ret = (end_val - start_val) / start_val
+                            days = (series.index[-1] - series.index[0]).days
+                            years = days / 365.25
+                            cagr_val = ((end_val / start_val) ** (1 / years) - 1) if years > 0 else 0.0
+                            partial_map[(dr.start_date, dr.end_date)] = {
+                                'cagr': float(cagr_val),
+                                'total_return': float(total_ret),
+                            }
+                if partial_map:
+                    benchmark_ticker = candidate_ticker
+                    benchmark_by_range = partial_map
+                    break
+
     # Shared caches across all parameter combinations:
     # - ranking_caches[(strategy_name, lookback_days, filter_neg_mom, sma_period)] -> {(date, tickers): full_sorted_ranking}
     # - var_cache[(date, ticker)] -> float | None
@@ -1234,6 +1293,14 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                         
                                                         metrics = calculate_fast_metrics(portfolio)
                                                         
+                                                        bm = benchmark_by_range.get((dr.start_date, dr.end_date))
+                                                        sp500_cagr = bm['cagr'] if bm is not None else None
+                                                        sp500_total_return = bm['total_return'] if bm is not None else None
+                                                        run_cagr = metrics.get('cagr', 0)
+                                                        run_total_return = metrics.get('total_return', 0)
+                                                        vs_sp500_cagr = (run_cagr - sp500_cagr) if sp500_cagr is not None else None
+                                                        vs_sp500_total_return = (run_total_return - sp500_total_return) if sp500_total_return is not None else None
+
                                                         # Store result with parameters
                                                         result = {
                                                             'test_number': current_test,
@@ -1248,10 +1315,14 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                             'sizing_method': sizing_method,
                                                             'margin_enabled': request.margin_enabled,
                                                             'rebalance_keep_position_enabled': keep_enabled,
-                                                            'cagr': metrics.get('cagr', 0),
+                                                            'cagr': run_cagr,
                                                             'max_drawdown': metrics.get('max_drawdown', 0),
                                                             'final_value': metrics.get('final_value', 0),
-                                                            'total_return': metrics.get('total_return', 0)
+                                                            'total_return': run_total_return,
+                                                            'sp500_cagr': sp500_cagr,
+                                                            'sp500_total_return': sp500_total_return,
+                                                            'vs_sp500_cagr': vs_sp500_cagr,
+                                                            'vs_sp500_total_return': vs_sp500_total_return,
                                                         }
                                                         
                                                         if keep_enabled:
@@ -1279,6 +1350,9 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                     dds = [r['max_drawdown'] for r in combo_runs]
                                                     final_vals = [r['final_value'] for r in combo_runs]
                                                     positive_count = sum(1 for c in cagrs if c > 0)
+                                                    sp500_cagrs = [r['sp500_cagr'] for r in combo_runs if r.get('sp500_cagr') is not None]
+                                                    vs_sp500_cagrs = [r['vs_sp500_cagr'] for r in combo_runs if r.get('vs_sp500_cagr') is not None]
+                                                    beat_sp500_count = sum(1 for v in vs_sp500_cagrs if v > 0) if vs_sp500_cagrs else None
 
                                                     agg = {
                                                         'broker': broker,
@@ -1301,6 +1375,10 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                         'avg_final_value': float(np.mean(final_vals)),
                                                         'positive_periods': positive_count,
                                                         'win_rate': positive_count / len(combo_runs),
+                                                        'sp500_avg_cagr': float(np.mean(sp500_cagrs)) if sp500_cagrs else None,
+                                                        'avg_vs_sp500_cagr': float(np.mean(vs_sp500_cagrs)) if vs_sp500_cagrs else None,
+                                                        'beat_sp500_periods': beat_sp500_count,
+                                                        'beat_sp500_rate': (beat_sp500_count / len(vs_sp500_cagrs)) if vs_sp500_cagrs else None,
                                                         'runs': combo_runs
                                                     }
 
@@ -1324,11 +1402,14 @@ def run_optimization_endpoint(request: OptimizationRequest):
         return {
             'total_tests': total_combinations,
             'completed_tests': len(results),
+            'benchmark_ticker': benchmark_ticker,
             'date_ranges': [
                 {
                     'start_date': dr.start_date,
                     'end_date': dr.end_date,
-                    'label': dr.label
+                    'label': dr.label,
+                    'sp500_cagr': benchmark_by_range.get((dr.start_date, dr.end_date), {}).get('cagr'),
+                    'sp500_total_return': benchmark_by_range.get((dr.start_date, dr.end_date), {}).get('total_return'),
                 }
                 for dr in effective_date_ranges
             ],
@@ -1390,20 +1471,31 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
                 results_list = request.results.get('results', [])
                 agg_list = request.results.get('aggregated_results', [])
                 date_ranges_res = request.results.get('date_ranges', [])
+                benchmark_ticker_res = request.results.get('benchmark_ticker')
             elif isinstance(request.results, list):
                 results_list = request.results
                 agg_list = []
                 date_ranges_res = []
+                benchmark_ticker_res = None
             else:
                 results_list = []
                 agg_list = []
                 date_ranges_res = []
+                benchmark_ticker_res = None
+
+            if benchmark_ticker_res:
+                f.write(f"Benchmark: {benchmark_ticker_res}\n")
+
+            def _fmt_pct(val, signed=False):
+                if val is None:
+                    return "-"
+                return f"{val*100:+.2f}%" if signed else f"{val*100:.2f}%"
 
             if agg_list and len(date_ranges_res) > 1:
                 f.write("\n" + "=" * 50 + "\n\n")
                 f.write("Aggregated Results (Sorted by Avg CAGR, Top 300):\n")
                 f.write("-" * 20 + "\n")
-                agg_headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "Periods", "Avg CAGR", "Median CAGR", "Min CAGR", "Worst DD", "Win Rate"]
+                agg_headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "Periods", "Avg CAGR", "SP500 CAGR", "vs SP500", "Median CAGR", "Min CAGR", "Worst DD", "Win Rate"]
                 agg_header_str = " | ".join(agg_headers)
                 f.write(agg_header_str + "\n")
                 f.write("-" * len(agg_header_str) + "\n")
@@ -1420,6 +1512,8 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
                         str(agg.get('sizing_method', '')),
                         f"{agg.get('periods_completed', 0)}/{agg.get('periods_total', 0)}",
                         f"{agg.get('avg_cagr', 0)*100:.2f}%",
+                        _fmt_pct(agg.get('sp500_avg_cagr')),
+                        _fmt_pct(agg.get('avg_vs_sp500_cagr'), signed=True),
                         f"{agg.get('median_cagr', 0)*100:.2f}%",
                         f"{agg.get('min_cagr', 0)*100:.2f}%",
                         f"{agg.get('worst_max_drawdown', 0)*100:.2f}%",
@@ -1432,7 +1526,7 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
             f.write("-" * 20 + "\n")
             
             # Header
-            headers = ["#", "Date Range", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "Max DD", "Final Value"]
+            headers = ["#", "Date Range", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "SP500 CAGR", "vs SP500", "Max DD", "Final Value"]
             header_str = " | ".join(headers)
             f.write(header_str + "\n")
             f.write("-" * len(header_str) + "\n")
@@ -1451,6 +1545,8 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
                     str(res.get('strategy', '')),
                     str(res.get('sizing_method', '')),
                     f"{res.get('cagr', 0)*100:.2f}%",
+                    _fmt_pct(res.get('sp500_cagr')),
+                    _fmt_pct(res.get('vs_sp500_cagr'), signed=True),
                     f"{res.get('max_drawdown', 0)*100:.2f}%",
                     f"${res.get('final_value', 0):.2f}"
                 ]
