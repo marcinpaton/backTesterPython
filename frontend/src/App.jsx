@@ -3,7 +3,6 @@ import axios from 'axios';
 import ConfigurationForm from './components/ConfigurationForm';
 import ResultsDashboard from './components/ResultsDashboard';
 import OptimizationView from './components/OptimizationView';
-import OptimizationAnalysisPage from './components/OptimizationAnalysisPage';
 import MomentumScanner from './components/MomentumScanner';
 import PortfolioView from './components/PortfolioView';
 import TickerGroupsView from './components/TickerGroupsView';
@@ -14,7 +13,7 @@ function App() {
   const [results, setResults] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [currentView, setCurrentView] = useState('portfolio'); // 'portfolio', 'dashboard', 'optimization', 'analysis', 'momentum_scanner', 'ticker_groups', 'data', 'simulation'
+  const [currentView, setCurrentView] = useState('portfolio'); // 'portfolio', 'dashboard', 'optimization', 'momentum_scanner', 'ticker_groups', 'data', 'simulation'
 
   const handleDownload = async (params) => {
     setIsLoading(true);
@@ -124,26 +123,10 @@ function App() {
           console.log('Auto-save params:', params);
           console.log('Auto-save results:', results);
 
-          if (results.walk_forward_mode) {
-            // Walk-forward mode - results is already a dict
-            saveData = {
-              params: params,
-              results: results
-            };
-          } else if (results.train_test_mode) {
-            // Train/Test mode - results is already a dict
-            saveData = {
-              params: params,
-              results: results
-            };
-          } else {
-            // Normal optimization - results has structure { total_tests, completed_tests, results: [...] }
-            // Backend expects the full structure, not just the array
-            saveData = {
-              params: params,
-              results: results  // Send entire results object, not just results.results
-            };
-          }
+          saveData = {
+            params: params,
+            results: results
+          };
 
           const saveResponse = await axios.post('http://127.0.0.1:8000/api/save_optimization_results', saveData);
           console.log('Results auto-saved:', saveResponse.data);
@@ -236,20 +219,12 @@ function App() {
             />
             <ResultsDashboard results={results} />
           </>
-        ) : currentView === 'analysis' ? (
-          <OptimizationAnalysisPage
-            results={results}
-            onLoadResults={setResults} // Allow loading results directly here
-            onBack={() => setCurrentView('dashboard')}
-          />
         ) : currentView === 'optimization' ? (
           <OptimizationView
             onRunOptimization={handleRunOptimization}
             isLoading={isLoading}
             onBack={() => setCurrentView('dashboard')}
-            onGoToAnalysis={() => setCurrentView('analysis')}
             results={results}
-            onLoadResults={setResults}
           />
 
         ) : currentView === 'ticker_groups' ? (

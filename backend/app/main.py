@@ -955,24 +955,6 @@ class OptimizationRangeRequest(BaseModel):
     max: float
     step: float
 
-class ScoringConfig(BaseModel):
-    """Configuration for scoring calculation"""
-    # Train metrics
-    cagr_min: float = 0.0  # 0%
-    cagr_max: float = 1.0  # 100%
-    cagr_weight: float = 0.0
-    dd_min: float = -0.50  # -50%
-    dd_max: float = 0.0  # 0%
-    dd_weight: float = 0.0
-    
-    # Test metrics (separate configuration)
-    test_cagr_min: float = 0.0  # 0%
-    test_cagr_max: float = 1.0  # 100%
-    test_cagr_weight: float = 70.0
-    test_dd_min: float = -0.50  # -50%
-    test_dd_max: float = 0.0  # 0%
-    test_dd_weight: float = 30.0
-
 class OptimizationRequest(BaseModel):
     tickers: List[str] = []  # Deprecated/unused - ticker universe always comes from ticker groups
     start_date: str
@@ -988,461 +970,7 @@ class OptimizationRequest(BaseModel):
     strategies: List[str]  # ['scoring', 'momentum']
     sizing_methods: List[str]  # ['equal', 'var']
     
-    # Train/Test Split Parameters (optional)
-    enable_train_test: bool = False
-    train_start_date: Optional[str] = None
-    train_months: Optional[int] = None
-    test_months: Optional[int] = None
-    top_n_for_test: Optional[int] = 10
-    
-    # Scoring Configuration (optional)
-    scoring_config: Optional[ScoringConfig] = None
-    
-    # Walk-Forward Parameters (optional)
-    enable_walk_forward: bool = False
-    walk_forward_start: Optional[str] = None  # Overall start date
-    walk_forward_end: Optional[str] = None    # Overall end date  
-    walk_forward_step_months: Optional[int] = 6  # Step size in months
-    walk_forward_dynamic_step: bool = False  # If True, step size is determined by winning strategy's rebalance period
     use_ticker_groups: bool = True  # Deprecated/ignored - ticker groups from database are always used
-
-# Helper function to run a single backtest for optimization
-def run_single_backtest(df, config, start_date, end_date, margin_enabled, initial_capital=10000, ticker_groups=None):
-    broker_configs = {
-        'bossa': {
-            'transaction_fee_enabled': True,
-            'transaction_fee_type': 'percentage',
-            'transaction_fee_value': 0.29,
-            'capital_gains_tax_enabled': False,
-            'capital_gains_tax_pct': 0.0
-        },
-        'interactive_brokers': {
-            'transaction_fee_enabled': True,
-            'transaction_fee_type': 'fixed',
-            'transaction_fee_value': 1.0,
-            'capital_gains_tax_enabled': True,
-            'capital_gains_tax_pct': 19.0
-        }
-    }
-    
-    broker_config = broker_configs[config['broker']]
-    
-    # Create strategy
-    if config['strategy'] == 'momentum':
-        strategy = MomentumStrategy(
-            config['n_tickers'], 
-            config['rebalance_period'], 
-            'months', 
-            df, 
-            config['momentum_lookback_days'], 
-            config['filter_negative_momentum'],
-            config.get('sma_period', -1)
-        )
-    elif config['strategy'] == 'scoring':
-        strategy = ScoringStrategy(config['n_tickers'], config['rebalance_period'], 'months', df)
-    else:
-        return None # Should not happen with validation
-    
-    # Run backtest
-    portfolio = run_backtest(
-        strategy,
-        df,
-        initial_capital,  # Use provided initial capital
-        start_date,
-        end_date,
-        config['stop_loss_pct'] / 100 if config['stop_loss_pct'] else None,
-        False,  # smart_stop_loss
-        broker_config['transaction_fee_enabled'],
-        broker_config['transaction_fee_type'],
-        broker_config['transaction_fee_value'],
-        broker_config['capital_gains_tax_enabled'],
-        broker_config['capital_gains_tax_pct'],
-        margin_enabled,
-        config['sizing_method'],
-        ticker_groups=ticker_groups
-    )
-    
-    metrics = calculate_metrics(portfolio)
-    
-    # Store result with parameters
-    result = {
-        'broker': config['broker'],
-        'n_tickers': config['n_tickers'],
-        'rebalance_period': config['rebalance_period'],
-        'stop_loss_pct': config['stop_loss_pct'],
-        'strategy': config['strategy'],
-        'sizing_method': config['sizing_method'],
-        'margin_enabled': margin_enabled,
-        'cagr': metrics.get('cagr', 0),
-        'max_drawdown': metrics.get('max_drawdown', 0),
-        'final_value': metrics.get('final_value', 0),
-        'total_return': metrics.get('total_return', 0)
-    }
-    
-    # Add momentum specific params
-    if config['strategy'] == 'momentum':
-        result['momentum_lookback_days'] = config['momentum_lookback_days']
-    if config['strategy'] == 'momentum':
-        result['momentum_lookback_days'] = config['momentum_lookback_days']
-        result['filter_negative_momentum'] = config['filter_negative_momentum']
-        result['sma_period'] = config.get('sma_period', -1)
-        
-    return result
-
-def calculate_train_test_score(train_cagr, train_dd, test_cagr, test_dd, config=None):
-    """
-    Calculate score for train/test optimization based on BOTH train and test results.
-    
-    Uses configurable thresholds and weights from ScoringConfig.
-    Train and Test metrics can have separate configurations.
-    
-    Score = Train_CAGR_score + Train_DD_score + Test_CAGR_score + Test_DD_score
-    Maximum: (cagr_weight + dd_weight) + (test_cagr_weight + test_dd_weight)
-    
-    Both train and test results are included to evaluate both in-sample and out-of-sample performance.
-    """
-    if config is None:
-        config = ScoringConfig()  # Use defaults
-    
-    def calc_train_cagr_score(cagr):
-        if cagr < config.cagr_min:
-            return 0
-        elif cagr > config.cagr_max:
-            return config.cagr_weight
-        else:
-            return ((cagr - config.cagr_min) / (config.cagr_max - config.cagr_min)) * config.cagr_weight
-    
-    def calc_train_dd_score(dd):
-        # Note: max_drawdown is negative, so dd_max (less negative) is better than dd_min (more negative)
-        if dd < config.dd_min:  # Worse than min threshold
-            return 0
-        elif dd > config.dd_max:  # Better than max threshold
-            return config.dd_weight
-        else:
-            return ((dd - config.dd_min) / (config.dd_max - config.dd_min)) * config.dd_weight
-    
-    def calc_test_cagr_score(cagr):
-        if cagr < config.test_cagr_min:
-            return 0
-        elif cagr > config.test_cagr_max:
-            return config.test_cagr_weight
-        else:
-            return ((cagr - config.test_cagr_min) / (config.test_cagr_max - config.test_cagr_min)) * config.test_cagr_weight
-    
-    def calc_test_dd_score(dd):
-        # Note: max_drawdown is negative, so dd_max (less negative) is better than dd_min (more negative)
-        if dd < config.test_dd_min:  # Worse than min threshold
-            return 0
-        elif dd > config.test_dd_max:  # Better than max threshold
-            return config.test_dd_weight
-        else:
-            return ((dd - config.test_dd_min) / (config.test_dd_max - config.test_dd_min)) * config.test_dd_weight
-    
-    # Calculate scores for both train and test using their respective configurations
-    train_cagr_score = calc_train_cagr_score(train_cagr)
-    train_dd_score = calc_train_dd_score(train_dd)
-    test_cagr_score = calc_test_cagr_score(test_cagr)
-    test_dd_score = calc_test_dd_score(test_dd)
-    
-    # Sum of Train and Test scores
-    # This evaluates both in-sample (train) and out-of-sample (test) performance
-    train_score = train_cagr_score + train_dd_score
-    test_score = test_cagr_score + test_dd_score
-    
-    return train_score + test_score
-
-def calculate_single_score(cagr, dd, config=None):
-    """
-    Calculate score for normal optimization (single period).
-    
-    Uses configurable thresholds and weights from ScoringConfig.
-    
-    Score = CAGR_score + DD_score
-    Maximum: cagr_weight + dd_weight
-    """
-    if config is None:
-        config = ScoringConfig()  # Use defaults
-    
-    # CAGR score
-    if cagr < config.cagr_min:
-        cagr_score = 0
-    elif cagr > config.cagr_max:
-        cagr_score = config.cagr_weight
-    else:
-        cagr_score = ((cagr - config.cagr_min) / (config.cagr_max - config.cagr_min)) * config.cagr_weight
-    
-    # DD score
-    if dd < config.dd_min:
-        dd_score = 0
-    elif dd > config.dd_max:
-        dd_score = config.dd_weight
-    else:
-        dd_score = ((dd - config.dd_min) / (config.dd_max - config.dd_min)) * config.dd_weight
-    
-    return cagr_score + dd_score
-
-
-
-
-
-def run_walk_forward_optimization(request: OptimizationRequest, df):
-    """
-    Run walk-forward optimization across multiple time windows.
-    
-    Returns aggregated parameter frequency ranking and all window results.
-    """
-    from dateutil.relativedelta import relativedelta
-    from datetime import datetime as dt, timedelta
-
-    
-    # Validate required parameters for walk-forward
-    if not request.train_months or not request.test_months:
-        raise ValueError("Walk-Forward Optimization requires train_months and test_months to be set. Please enable Train/Test Split.")
-    
-    # Always use ticker groups from database (same as /api/backtest)
-    from app.db_tickers import get_all_ticker_groups
-    ticker_groups = get_all_ticker_groups()
-    if not ticker_groups:
-         print("Warning: no ticker groups found in Walk-Forward.")
-    
-    # Run train/test for each window iteratively
-    all_window_results = []
-    
-    # Track capital across windows for realistic simulation
-    current_capital = 10000  # Initial capital for first window
-    
-    current_start = dt.strptime(request.walk_forward_start, '%Y-%m-%d')
-    overall_end = dt.strptime(request.walk_forward_end, '%Y-%m-%d')
-    
-    
-    window_index = 0
-    
-    while True:
-        # Calculate train and test periods for this window
-        train_start = current_start
-        train_end = train_start + relativedelta(months=request.train_months) - relativedelta(days=1)
-        test_start = train_end + relativedelta(days=1)
-        test_end = test_start + relativedelta(months=request.test_months) - relativedelta(days=1)
-        
-        # Check if we've exceeded overall end date
-        if test_end > overall_end:
-            break
-            
-        window = {
-            'train_start': train_start.strftime('%Y-%m-%d'),
-            'train_end': train_end.strftime('%Y-%m-%d'),
-            'test_start': test_start.strftime('%Y-%m-%d'),
-            'test_end': test_end.strftime('%Y-%m-%d')
-        }
-        
-        # Create modified request for this window
-        window_request = OptimizationRequest(
-            tickers=request.tickers,
-            start_date=request.start_date,  # Not used in train/test mode
-            end_date=request.end_date,      # Not used in train/test mode
-            brokers=request.brokers,
-            n_tickers_range=request.n_tickers_range,
-            stop_loss_range=request.stop_loss_range,
-            rebalance_period_range=request.rebalance_period_range,
-            momentum_lookback_range=request.momentum_lookback_range,
-            filter_negative_momentum=request.filter_negative_momentum,
-            sma_period_range=request.sma_period_range,
-            margin_enabled=request.margin_enabled,
-            strategies=request.strategies,
-            sizing_methods=request.sizing_methods,
-            enable_train_test=True,
-            train_start_date=window['train_start'],
-            train_months=request.train_months,
-            test_months=request.test_months,
-            top_n_for_test=request.top_n_for_test,
-            scoring_config=request.scoring_config,
-            enable_walk_forward=False,  # Prevent recursion
-            use_ticker_groups=request.use_ticker_groups
-        )
-        
-        # Run train/test for this window
-        window_results = run_optimization_endpoint(window_request)
-        
-        # Extract top N configurations from training results
-        top_configs = window_results['train_results'][:request.top_n_for_test]
-        test_configs = window_results['test_results'][:request.top_n_for_test]
-        scores = window_results.get('scores', [])[:request.top_n_for_test]
-        
-        # Store results for this window
-        all_window_results.append({
-            'window_number': window_index + 1,
-            'window': window,
-            'train_results': top_configs,  # Top N for display
-            'test_results': test_configs,   # Top N for display
-            'scores': scores,               # Top N for display
-            'all_train_results': window_results.get('all_train_results', window_results['train_results']),  # ALL results
-            'all_test_results': window_results.get('all_test_results', window_results['test_results']),    # ALL results
-            'all_scores': window_results.get('all_scores', window_results.get('scores', []))                # ALL scores
-        })
-        
-        # === PORTFOLIO SIMULATION & DYNAMIC STEP CALCULATION ===
-        # Use existing backtest mechanism to simulate real trading
-        all_scores_list = window_results.get('all_scores', window_results.get('scores', []))
-        all_train_results = window_results.get('all_train_results', window_results['train_results'])
-        
-        step_months_for_next = request.walk_forward_step_months # Default to fixed step
-        
-        if all_scores_list and len(all_scores_list) > 0:
-            # Find index of best score
-            best_idx = all_scores_list.index(max(all_scores_list))
-            best_result = all_train_results[best_idx]
-            
-            # --- DYNAMIC STEP LOGIC ---
-            if request.walk_forward_dynamic_step:
-                # Use winning strategy's rebalance period as the step for next window
-                step_months_for_next = best_result.get('rebalance_period', 1)
-                print(f"DEBUG: Dynamic Step - Window {window_index+1} winner rebalance: {step_months_for_next} months. Next window will shift by this amount.")
-            
-            # Calculate simulation period (from day after test_end to rebalance_period later)
-            test_end_date = dt.strptime(window['test_end'], '%Y-%m-%d')
-            sim_start_date = test_end_date + timedelta(days=1)
-            sim_end_date = sim_start_date + relativedelta(months=best_result.get('rebalance_period', 1))
-            
-            # Check if simulation period is within available data
-            last_available_date = df.index.max()
-            if pd.to_datetime(sim_start_date) > last_available_date:
-                print(f"DEBUG: Skipping portfolio simulation for window {window_index+1} - start date beyond available data")
-                all_window_results[-1]['portfolio_state'] = {
-                    'error': f'Simulation start date {sim_start_date.strftime("%Y-%m-%d")} is beyond available data'
-                }
-            else:
-                # Adjust end date if beyond available data
-                if pd.to_datetime(sim_end_date) > last_available_date:
-                    sim_end_date = last_available_date
-                    print(f"DEBUG: Adjusted simulation end date to last available: {sim_end_date}")
-                
-                # Run backtest with best parameters
-                try:
-                    config = {
-                        'broker': best_result.get('broker', 'bossa'),
-                        'n_tickers': best_result.get('n_tickers', 5),
-                        'rebalance_period': best_result.get('rebalance_period', 1),
-                        'stop_loss_pct': best_result.get('stop_loss_pct', None),
-                        'momentum_lookback_days': best_result.get('momentum_lookback_days', 30),
-                        'filter_negative_momentum': best_result.get('filter_negative_momentum', False),
-                        'sma_period': best_result.get('sma_period', -1),
-                        'strategy': best_result.get('strategy', 'momentum'),
-                        'sizing_method': best_result.get('sizing_method', 'equal'),
-                        'margin_enabled': best_result.get('margin_enabled', request.margin_enabled)
-                    }
-                    
-                    sim_result = run_single_backtest(
-                        df,
-                        config,
-                        sim_start_date.strftime('%Y-%m-%d'),
-                        sim_end_date.strftime('%Y-%m-%d'),
-                        request.margin_enabled,
-                        initial_capital=current_capital,  # Use capital from previous window
-                        ticker_groups=ticker_groups
-                    )
-                    
-                    if sim_result:
-                        final_capital = sim_result.get('final_value', current_capital)
-                        # Use total_return from backtest (same as Dashboard)
-                        # total_return is a decimal (e.g., -0.0008), convert to percentage
-                        window_return_pct = sim_result.get('total_return', 0) * 100
-                        
-                        # Store portfolio simulation results
-                        all_window_results[-1]['portfolio_state'] = {
-                            'sim_start_date': sim_start_date.strftime('%Y-%m-%d'),
-                            'sim_end_date': sim_end_date.strftime('%Y-%m-%d'),
-                            'best_params': config,
-                            'initial_capital': current_capital,  # Capital at start of this window
-                            'final_capital': final_capital,
-                            'total_return_pct': window_return_pct,  # Return for this window (from backtest)
-                            'max_drawdown_pct': sim_result.get('max_drawdown', 0) * 100
-                        }
-                        
-                        # Update capital for next window
-                        current_capital = final_capital
-                        
-                        print(f"DEBUG: Portfolio simulation completed for window {window_index+1}")
-                        print(f"DEBUG: Initial=${sim_result.get('final_value', current_capital):.2f}, Final=${final_capital:.2f}, Return={window_return_pct:.2f}%")
-                        print(f"DEBUG: Carrying forward capital=${current_capital:.2f} to next window")
-                    else:
-                        # Keep current capital if simulation failed
-                        all_window_results[-1]['portfolio_state'] = {
-                            'error': 'Backtest returned no results',
-                            'capital_carried_forward': current_capital
-                        }
-                        
-                except Exception as e:
-                    import traceback
-                    print(f"ERROR: Portfolio simulation failed for window {window_index+1}: {e}")
-                    traceback.print_exc()
-                    all_window_results[-1]['portfolio_state'] = {
-                        'error': str(e)
-                    }
-        
-
-        
-        # Move forward for next iteration
-        current_start += relativedelta(months=step_months_for_next)
-        window_index += 1
-    
-    # Mark walk-forward as complete - tracker removed
-
-    
-    # Calculate overall portfolio performance and actual simulation period
-    total_return_pct = ((current_capital - 10000) / 10000) * 100
-    
-    # Get actual simulation dates from first and last windows
-    simulation_start_date = request.walk_forward_start  # Fallback
-    simulation_end_date = request.walk_forward_end      # Fallback
-    
-    # Find first window with successful simulation
-    for window in all_window_results:
-        if 'portfolio_state' in window and 'sim_start_date' in window['portfolio_state']:
-            simulation_start_date = window['portfolio_state']['sim_start_date']
-            break
-    
-    # Find last window with successful simulation (iterate backwards)
-    for window in reversed(all_window_results):
-        if 'portfolio_state' in window and 'sim_end_date' in window['portfolio_state']:
-            simulation_end_date = window['portfolio_state']['sim_end_date']
-            break
-            
-    # Calculate overall portfolio performance
-    overall_initial = 10000  # Starting capital
-    overall_final = current_capital
-    overall_return_pct = ((overall_final - overall_initial) / overall_initial) * 100
-    
-    # Calculate CAGR for overall portfolio
-    # CAGR = (final_value / initial_value)^(1/years) - 1
-    start_date = dt.strptime(all_window_results[0]['portfolio_state']['sim_start_date'], '%Y-%m-%d')
-    end_date = dt.strptime(all_window_results[-1]['portfolio_state']['sim_end_date'], '%Y-%m-%d')
-    years = (end_date - start_date).days / 365.25
-    
-    if years > 0:
-        overall_cagr = ((overall_final / overall_initial) ** (1 / years) - 1) * 100
-    else:
-        overall_cagr = 0
-    
-    portfolio_summary = {
-        'initial_capital': overall_initial,
-        'final_capital': overall_final,
-        'total_return_pct': overall_return_pct,
-        'cagr': overall_cagr,
-        'start_date': start_date.strftime('%Y-%m-%d'),
-        'end_date': end_date.strftime('%Y-%m-%d')
-    }
-    
-    return {
-        'walk_forward_mode': True,
-        'total_windows': len(all_window_results),
-        'windows': all_window_results,
-        'train_period_months': request.train_months,
-        'test_period_months': request.test_months,
-        'step_months': request.walk_forward_step_months,
-        'portfolio_summary': portfolio_summary
-    }
-
-
 
 
 @app.post("/api/optimize")
@@ -1456,116 +984,6 @@ def run_optimization_endpoint(request: OptimizationRequest):
     ticker_groups = get_all_ticker_groups()
     if not ticker_groups:
          print("Warning: no ticker groups found.")
-    
-    # Handle Walk-Forward Optimization
-    if request.enable_walk_forward:
-        return run_walk_forward_optimization(request, df)
-    
-    # Handle Train/Test Split
-    if request.enable_train_test:
-        from dateutil.relativedelta import relativedelta
-        from datetime import datetime as dt
-        
-        # Calculate train and test periods
-        train_start = dt.strptime(request.train_start_date, '%Y-%m-%d')
-        train_end = train_start + relativedelta(months=request.train_months) - relativedelta(days=1)
-        test_start = train_end + relativedelta(days=1)
-        test_end = test_start + relativedelta(months=request.test_months) - relativedelta(days=1)
-        
-        train_start_str = train_start.strftime('%Y-%m-%d')
-        train_end_str = train_end.strftime('%Y-%m-%d')
-        test_start_str = test_start.strftime('%Y-%m-%d')
-        test_end_str = test_end.strftime('%Y-%m-%d')
-        
-        # Run optimization on training period
-        train_request = OptimizationRequest(
-            tickers=request.tickers,
-            start_date=train_start_str,
-            end_date=train_end_str,
-            brokers=request.brokers,
-            n_tickers_range=request.n_tickers_range,
-            stop_loss_range=request.stop_loss_range,
-            rebalance_period_range=request.rebalance_period_range,
-            momentum_lookback_range=request.momentum_lookback_range,
-            filter_negative_momentum=request.filter_negative_momentum,
-            sma_period_range=request.sma_period_range,
-            margin_enabled=request.margin_enabled,
-            strategies=request.strategies,
-            sizing_methods=request.sizing_methods,
-            enable_train_test=False,  # Disable recursion
-            use_ticker_groups=request.use_ticker_groups
-        )
-        
-        # Get training results
-        train_results = run_optimization_endpoint(train_request)
-        
-        # Run backtests on test period for ALL training results to calculate scores
-        all_results_with_scores = []
-        for train_result in train_results['results']:
-            # Extract parameters from training result
-            test_config = {
-                'broker': train_result['broker'],
-                'n_tickers': train_result['n_tickers'],
-                'rebalance_period': train_result['rebalance_period'],
-                'stop_loss_pct': train_result.get('stop_loss_pct'),
-                'strategy': train_result['strategy'],
-                'sizing_method': train_result['sizing_method'],
-                'momentum_lookback_days': train_result.get('momentum_lookback_days', 30),
-                'filter_negative_momentum': train_result.get('filter_negative_momentum', False),
-                'sma_period': train_result.get('sma_period', -1)
-            }
-            
-            # Run backtest on test period
-            test_result = run_single_backtest(
-                df, test_config, test_start_str, test_end_str, request.margin_enabled, ticker_groups=ticker_groups
-            )
-            
-            # Calculate score based on both train and test results
-            score = calculate_train_test_score(
-                train_result['cagr'], 
-                train_result['max_drawdown'],
-                test_result['cagr'], 
-                test_result['max_drawdown'],
-                request.scoring_config
-            )
-            
-            # Combine train and test results with score
-            combined_result = {
-                'train_result': train_result,
-                'test_result': test_result,
-                'score': score
-            }
-            all_results_with_scores.append(combined_result)
-        
-        # Sort by score (descending) and select top N
-        all_results_with_scores.sort(key=lambda x: x['score'], reverse=True)
-        top_n_scored = all_results_with_scores[:request.top_n_for_test]
-        
-        # Extract train and test results for top N (for display)
-        top_n_train_results = [r['train_result'] for r in top_n_scored]
-        top_n_test_results = [r['test_result'] for r in top_n_scored]
-        top_n_scores = [r['score'] for r in top_n_scored]
-        
-        # Extract ALL results (before top N selection) for walk-forward analysis
-        all_train_results = [r['train_result'] for r in all_results_with_scores]
-        all_test_results = [r['test_result'] for r in all_results_with_scores]
-        all_scores = [r['score'] for r in all_results_with_scores]
-        
-        # Return combined results
-        return {
-            'train_test_mode': True,
-            'train_period': {'start': train_start_str, 'end': train_end_str},
-            'test_period': {'start': test_start_str, 'end': test_end_str},
-            'train_results': top_n_train_results,      # Top N for display
-            'test_results': top_n_test_results,        # Top N for display
-            'scores': top_n_scores,                     # Top N for display
-            'all_train_results': all_train_results,    # ALL results for walk-forward
-            'all_test_results': all_test_results,      # ALL results for walk-forward
-            'all_scores': all_scores,                   # ALL scores for walk-forward
-            'total_tests': train_results['total_tests'],
-            'completed_tests': train_results['completed_tests']
-        }
-    
     
     # Broker presets
     broker_configs = {
@@ -1722,13 +1140,6 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                     result['filter_negative_momentum'] = filter_neg_mom
                                                     result['sma_period'] = sma_period
                                                 
-                                                # Calculate score for this result
-                                                result['score'] = calculate_single_score(
-                                                    metrics.get('cagr', 0),
-                                                    metrics.get('max_drawdown', 0),
-                                                    request.scoring_config
-                                                )
-                                                
                                                 results.append(result)
                                             except Exception as e:
                                                 import traceback
@@ -1737,8 +1148,8 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                                 # Continue with next combination
                                                 continue
         
-        # Sort results by score (descending), then by CAGR and Max Drawdown
-        results.sort(key=lambda x: (-x.get('score', 0), -x['cagr'], -x['max_drawdown']))
+        # Sort results by CAGR and Max Drawdown (descending)
+        results.sort(key=lambda x: (-x['cagr'], -x['max_drawdown']))
         
 
         
@@ -1757,7 +1168,7 @@ OPTIMIZATION_RESULTS_DIR = os.getenv("OPTIMIZATION_RESULTS_DIR", "/home/mpaton/P
 
 class SaveOptimizationResultsRequest(BaseModel):
     params: OptimizationRequest
-    results: Any  # Accept any structure - dict for walk-forward/train-test, or object with results array for normal optimization
+    results: Any
 
 @app.post("/api/save_optimization_results")
 async def save_optimization_results(request: SaveOptimizationResultsRequest):
@@ -1766,186 +1177,72 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
             os.makedirs(OPTIMIZATION_RESULTS_DIR)
             
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        
-        # Check if walk-forward mode to add train period to filename
-        if isinstance(request.results, dict) and request.results.get('walk_forward_mode'):
-            train_months = request.results.get('train_period_months', 0)
-            train_years = train_months / 12
-            filename = f"optimization_results_{train_years:.0f}y_{timestamp}.txt"
-        else:
-            filename = f"optimization_results_{timestamp}.txt"
-        
+        filename = f"optimization_results_{timestamp}.txt"
         filepath = os.path.join(OPTIMIZATION_RESULTS_DIR, filename)
         
         with open(filepath, "w", encoding="utf-8") as f:
             f.write(f"Optimization Results - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
             f.write("=" * 50 + "\n\n")
             
-            # Check if walk-forward mode
-            if isinstance(request.results, dict) and request.results.get('walk_forward_mode'):
-                # Walk-Forward Mode
-                f.write("MODE: Walk-Forward Optimization\n")
-                f.write(f"Total Windows: {request.results.get('total_windows')}\n")
-                
-                # Convert train period from months to years for display
-                train_months = request.results.get('train_period_months')
-                train_years = train_months / 12 if train_months else 0
-                f.write(f"Train Period: {train_years:.1f} years ({train_months} months)\n")
-                
-                f.write(f"Test Period: {request.results.get('test_period_months')} months\n")
-                f.write(f"Step: {request.results.get('step_months')} months\n\n")
-                
-                # Calculate Aggregated Performance from top result of each window
-                windows = request.results.get('windows', [])
-                if windows:
-                    test_cagrs = [w['test_results'][0]['cagr'] for w in windows if w.get('test_results')]
-                    test_dds = [w['test_results'][0]['max_drawdown'] for w in windows if w.get('test_results')]
-                    
-                    if test_cagrs:
-                        # Geometric mean: ((1+r1) * (1+r2) * ... * (1+rn))^(1/n) - 1
-                        product = 1
-                        for cagr in test_cagrs:
-                            product *= (1 + cagr)
-                        aggregated_cagr = pow(product, 1 / len(test_cagrs)) - 1
-                        
-                        # Arithmetic mean for drawdown
-                        avg_dd = sum(test_dds) / len(test_dds) if test_dds else 0
-                        
-                        f.write("=" * 50 + "\n")
-                        f.write("AGGREGATED PERFORMANCE (Top Result from Each Window)\n")
-                        f.write("=" * 50 + "\n\n")
-                        f.write(f"Aggregated Test CAGR: {aggregated_cagr * 100:.2f}%\n")
-                        f.write(f"  (Geometric mean of {len(test_cagrs)} windows)\n\n")
-                        f.write(f"Average Test Max Drawdown: {avg_dd * 100:.2f}%\n")
-                        f.write(f"  (Arithmetic mean of {len(test_dds)} windows)\n\n")
-                
-                # Individual Windows
-                f.write("\n" + "=" * 50 + "\n")
-                f.write("INDIVIDUAL WINDOWS (Top Results)\n")
-                f.write("=" * 50 + "\n\n")
-                
-                for window in request.results.get('windows', []):
-                    f.write(f"\nWindow {window['window_number']}: {window['window']['train_start']} → {window['window']['test_end']}\n")
-                    f.write(f"Train: {window['window']['train_start']} to {window['window']['train_end']}\n")
-                    f.write(f"Test: {window['window']['test_start']} to {window['window']['test_end']}\n")
-                    f.write("-" * 50 + "\n")
-                    
-                    for i, (train, test, score) in enumerate(zip(window['train_results'], window['test_results'], window['scores']), 1):
-                        lookback = train.get('momentum_lookback_days', '-')
-                        stop_loss = f"{train.get('stop_loss_pct')}%" if train.get('stop_loss_pct') else '-'
-                        f.write(f"{i}. {train['broker']} | N:{train['n_tickers']} | Rebal:{train['rebalance_period']} | Look:{lookback} | SL:{stop_loss} | ")
-                        f.write(f"Train CAGR:{train['cagr']*100:.2f}% DD:{train['max_drawdown']*100:.2f}% | ")
-                        f.write(f"Test CAGR:{test['cagr']*100:.2f}% DD:{test['max_drawdown']*100:.2f}% | ")
-                        f.write(f"Score:{score:.1f}\n")
-                    f.write("\n")
-                
-                # Add JSON footer for easy re-loading (walk-forward mode)
-                f.write("\n" + "=" * 80 + "\n")
-                f.write("# JSON DATA (for re-loading results)\n")
-                f.write("=" * 80 + "\n")
-                f.write(json.dumps(request.results, indent=2))
-                f.write("\n")
-                
+            f.write("Parameters:\n")
+            f.write("-" * 20 + "\n")
+            f.write(f"Start Date: {request.params.start_date}\n")
+            f.write(f"End Date: {request.params.end_date}\n")
+            f.write(f"Brokers: {', '.join(request.params.brokers)}\n")
+            f.write(f"Strategies: {', '.join(request.params.strategies)}\n")
+            f.write(f"Sizing Methods: {', '.join(request.params.sizing_methods)}\n")
+            f.write(f"Margin Enabled: {request.params.margin_enabled}\n")
+            f.write(f"Filter Negative Momentum: {request.params.filter_negative_momentum}\n")
+            
+            f.write("\nRanges:\n")
+            f.write(f"N Tickers: {request.params.n_tickers_range}\n")
+            f.write(f"Rebalance Period: {request.params.rebalance_period_range}\n")
+            f.write(f"Momentum Lookback: {request.params.momentum_lookback_range}\n")
+            if request.params.stop_loss_range:
+                f.write(f"Stop Loss: {request.params.stop_loss_range}\n")
+            
+            f.write("\n" + "=" * 50 + "\n\n")
+            f.write("Top 300 Results:\n")
+            f.write("-" * 20 + "\n")
+            
+            if isinstance(request.results, dict) and 'results' in request.results:
+                results_list = request.results['results']
+            elif isinstance(request.results, list):
+                results_list = request.results
             else:
-                # Normal or Train/Test Mode
-                f.write("Parameters:\n")
-                f.write("-" * 20 + "\n")
-                f.write(f"Start Date: {request.params.start_date}\n")
-                f.write(f"End Date: {request.params.end_date}\n")
-                f.write(f"Tickers: {', '.join(request.params.tickers)}\n")
-                f.write(f"Brokers: {', '.join(request.params.brokers)}\n")
-                f.write(f"Strategies: {', '.join(request.params.strategies)}\n")
-                f.write(f"Sizing Methods: {', '.join(request.params.sizing_methods)}\n")
-                f.write(f"Margin Enabled: {request.params.margin_enabled}\n")
-                f.write(f"Filter Negative Momentum: {request.params.filter_negative_momentum}\n")
-                
-                f.write("\nRanges:\n")
-                f.write(f"N Tickers: {request.params.n_tickers_range}\n")
-                f.write(f"Rebalance Period: {request.params.rebalance_period_range}\n")
-                f.write(f"Momentum Lookback: {request.params.momentum_lookback_range}\n")
-                if request.params.stop_loss_range:
-                    f.write(f"Stop Loss: {request.params.stop_loss_range}\n")
-                
-                f.write("\n" + "=" * 50 + "\n\n")
-                f.write("Top 300 Results:\n")
-                f.write("-" * 20 + "\n")
-                
-                # Get results list
-                # For normal optimization, results is a dict with 'results' key containing the list
-                # For other modes, it might be a list directly
-                if isinstance(request.results, dict) and 'results' in request.results:
-                    results_list = request.results['results']
-                elif isinstance(request.results, list):
-                    results_list = request.results
-                else:
-                    results_list = []
-                
-                # Header
-                headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "Max DD", "Final Value"]
-                header_str = " | ".join(headers)
-                f.write(header_str + "\n")
-                f.write("-" * len(header_str) + "\n")
-                
-                for res in results_list[:300]:
-                    row = [
-                        str(res.get('test_number', '')),
-                        str(res.get('broker', '')),
-                        str(res.get('n_tickers', '')),
-                        str(res.get('rebalance_period', '')),
-                        str(res.get('momentum_lookback_days', '-')),
-                        'Yes' if res.get('filter_negative_momentum') else 'No' if res.get('filter_negative_momentum') is False else '-',
-                        f"{res.get('stop_loss_pct')}%" if res.get('stop_loss_pct') else '-',
-                        str(res.get('strategy', '')),
-                        str(res.get('sizing_method', '')),
-                        f"{res.get('cagr', 0)*100:.2f}%",
-                        f"{res.get('max_drawdown', 0)*100:.2f}%",
-                        f"${res.get('final_value', 0):.2f}"
-                    ]
-                    f.write(" | ".join(row) + "\n")
-                
-                # Add JSON footer for easy re-loading
-                f.write("\n" + "=" * 80 + "\n")
-                f.write("# JSON DATA (for re-loading results)\n")
-                f.write("=" * 80 + "\n")
-                f.write(json.dumps(request.results, indent=2))
-                f.write("\n")
+                results_list = []
+            
+            # Header
+            headers = ["#", "Broker", "N Tickers", "Rebalance", "Lookback", "Filter Neg Mom", "Stop Loss", "Strategy", "Sizing", "CAGR", "Max DD", "Final Value"]
+            header_str = " | ".join(headers)
+            f.write(header_str + "\n")
+            f.write("-" * len(header_str) + "\n")
+            
+            for res in results_list[:300]:
+                row = [
+                    str(res.get('test_number', '')),
+                    str(res.get('broker', '')),
+                    str(res.get('n_tickers', '')),
+                    str(res.get('rebalance_period', '')),
+                    str(res.get('momentum_lookback_days', '-')),
+                    'Yes' if res.get('filter_negative_momentum') else 'No' if res.get('filter_negative_momentum') is False else '-',
+                    f"{res.get('stop_loss_pct')}%" if res.get('stop_loss_pct') else '-',
+                    str(res.get('strategy', '')),
+                    str(res.get('sizing_method', '')),
+                    f"{res.get('cagr', 0)*100:.2f}%",
+                    f"{res.get('max_drawdown', 0)*100:.2f}%",
+                    f"${res.get('final_value', 0):.2f}"
+                ]
+                f.write(" | ".join(row) + "\n")
+            
+            # Add JSON footer for easy re-loading
+            f.write("\n" + "=" * 80 + "\n")
+            f.write("# JSON DATA (for re-loading results)\n")
+            f.write("=" * 80 + "\n")
+            f.write(json.dumps(request.results, indent=2))
+            f.write("\n")
         
         return {"message": "Results saved successfully", "filename": filename, "path": filepath}
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
-
-class ParseResultsRequest(BaseModel):
-    file_content: str
-
-@app.post("/api/parse_results")
-async def parse_results(request: ParseResultsRequest):
-    """Parse results from saved text file by extracting JSON footer"""
-    try:
-        content = request.file_content
-        
-        # Find JSON data marker
-        json_marker = "# JSON DATA (for re-loading results)"
-        marker_index = content.find(json_marker)
-        
-        if marker_index == -1:
-            raise HTTPException(status_code=400, detail="File does not contain JSON data. Please use a file saved with the Save Results button.")
-        
-        # Extract JSON part (after the separator line following the marker)
-        json_start = content.find("{", marker_index)
-        if json_start == -1:
-            raise HTTPException(status_code=400, detail="Invalid file format - JSON data not found")
-        
-        json_str = content[json_start:].strip()
-        
-        # Parse JSON
-        results = json.loads(json_str)
-        
-        return results
-        
-    except json.JSONDecodeError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid JSON format: {str(e)}")
     except Exception as e:
         import traceback
         traceback.print_exc()

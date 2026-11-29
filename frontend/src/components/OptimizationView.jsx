@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import OptimizationResults from './OptimizationResults';
 
-const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis, results, onLoadResults }) => {
-    const [startDate, setStartDate] = useState('2011-01-01');
+const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => {
+    const [startDate, setStartDate] = useState('2026-01-01');
     const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]); // Same as Backtest tab (today)
 
     // Broker presets
@@ -45,38 +45,6 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
     // Position sizing (multi-select)
     const [equalWeightEnabled, setEqualWeightEnabled] = useState(true);
     const [riskParityEnabled, setRiskParityEnabled] = useState(false);
-
-    // Train/Test Split
-    const [enableTrainTest, setEnableTrainTest] = useState(true);
-    const [trainStartDate, setTrainStartDate] = useState('2011-01-01');
-    const [trainYears, setTrainYears] = useState(2);  // User inputs years, converted to months
-    const [testMonths, setTestMonths] = useState(12);
-    const [topNForTest, setTopNForTest] = useState(3);
-
-    // Scoring Configuration - Train
-    const [cagrMin, setCagrMin] = useState(0);
-    const [cagrMax, setCagrMax] = useState(100);
-    const [cagrWeight, setCagrWeight] = useState(0);
-    const [ddMin, setDdMin] = useState(-50);
-    const [ddMax, setDdMax] = useState(0);
-    const [ddWeight, setDdWeight] = useState(0);
-
-    // Scoring Configuration - Test
-    const [testCagrMin, setTestCagrMin] = useState(0);
-    const [testCagrMax, setTestCagrMax] = useState(100);
-    const [testCagrWeight, setTestCagrWeight] = useState(70);
-    const [testDdMin, setTestDdMin] = useState(-50);
-    const [testDdMax, setTestDdMax] = useState(0);
-    const [testDdWeight, setTestDdWeight] = useState(30);
-
-    const [showScoringConfig, setShowScoringConfig] = useState(false);
-
-    // Walk-Forward
-    const [enableWalkForward, setEnableWalkForward] = useState(true);
-    const [walkForwardStart, setWalkForwardStart] = useState('2011-01-01');
-    const [walkForwardEnd, setWalkForwardEnd] = useState('2025-12-01');
-    const [walkForwardStep, setWalkForwardStep] = useState(12);
-    const [walkForwardDynamicStep, setWalkForwardDynamicStep] = useState(true);
 
     // Auto-save
     const [autoSaveAfterOptimization, setAutoSaveAfterOptimization] = useState(false);
@@ -165,80 +133,11 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
             filter_negative_momentum: filterNegativeMomentum,
             margin_enabled: marginEnabled,
             strategies: strategies,
-            sizing_methods: sizingMethods,
-
-            // Train/Test Split parameters
-            enable_train_test: enableTrainTest,
-            train_start_date: enableTrainTest ? startDate : null,
-            train_months: enableTrainTest ? parseInt(trainYears) * 12 : null,
-            test_months: enableTrainTest ? parseInt(testMonths) : null,
-            top_n_for_test: enableTrainTest ? parseInt(topNForTest) : null,
-
-            // Scoring Configuration
-            scoring_config: {
-                cagr_min: cagrMin / 100,
-                cagr_max: cagrMax / 100,
-                cagr_weight: parseFloat(cagrWeight),
-                dd_min: ddMin / 100,
-                dd_max: ddMax / 100,
-                dd_weight: parseFloat(ddWeight),
-                test_cagr_min: testCagrMin / 100,
-                test_cagr_max: testCagrMax / 100,
-                test_cagr_weight: parseFloat(testCagrWeight),
-                test_dd_min: testDdMin / 100,
-                test_dd_max: testDdMax / 100,
-                test_dd_weight: parseFloat(testDdWeight)
-            },
-
-            // Walk-Forward parameters (always enabled with train/test)
-            enable_walk_forward: enableTrainTest,
-            walk_forward_start: enableTrainTest ? startDate : null,
-            walk_forward_end: enableTrainTest ? endDate : null,
-            walk_forward_step_months: enableTrainTest ? parseInt(walkForwardStep) : null,
-            walk_forward_dynamic_step: enableTrainTest ? walkForwardDynamicStep : false
+            sizing_methods: sizingMethods
         };
 
         onRunOptimization(params, autoSaveAfterOptimization);
     };
-
-    const handleLoadResults = async (file) => {
-        try {
-            const text = await file.text();
-
-            // Send to backend for parsing
-            const response = await fetch('http://localhost:8000/api/parse_results', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ file_content: text })
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to parse results file');
-            }
-
-            const parsedResults = await response.json();
-
-            // Update results state using the callback prop
-            if (onLoadResults) {
-                onLoadResults(parsedResults);
-            }
-
-            alert('Results loaded successfully!');
-        } catch (error) {
-            console.error('Error loading results:', error);
-            alert('Error loading results file. Please check the file format.');
-        }
-    };
-
-    // Expose handleLoadResults to window for file input
-    useEffect(() => {
-        window.handleLoadResults = handleLoadResults;
-        return () => {
-            delete window.handleLoadResults;
-        };
-    }, []);
 
     const handleSaveResults = async () => {
         // Check if we have results (any mode)
@@ -294,54 +193,14 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
             filter_negative_momentum: filterNegativeMomentum,
             margin_enabled: marginEnabled,
             strategies: strategies,
-            sizing_methods: sizingMethods,
-
-            // Train/Test Split parameters (required for validation)
-            enable_train_test: enableTrainTest,
-            train_start_date: enableTrainTest ? startDate : null,
-            train_months: enableTrainTest ? parseInt(trainYears) * 12 : null,
-            test_months: enableTrainTest ? parseInt(testMonths) : null,
-            top_n_for_test: enableTrainTest ? parseInt(topNForTest) : null,
-
-            // Scoring Configuration
-            scoring_config: {
-                cagr_min: cagrMin / 100,
-                cagr_max: cagrMax / 100,
-                cagr_weight: parseFloat(cagrWeight),
-                dd_min: ddMin / 100,
-                dd_max: ddMax / 100,
-                dd_weight: parseFloat(ddWeight),
-                test_cagr_min: testCagrMin / 100,
-                test_cagr_max: testCagrMax / 100,
-                test_cagr_weight: parseFloat(testCagrWeight),
-                test_dd_min: testDdMin / 100,
-                test_dd_max: testDdMax / 100,
-                test_dd_weight: parseFloat(testDdWeight)
-            },
-
-            // Walk-Forward parameters (always enabled with train/test)
-            enable_walk_forward: enableTrainTest,
-            walk_forward_start: enableTrainTest ? startDate : null,
-            walk_forward_end: enableTrainTest ? endDate : null,
-            walk_forward_step_months: enableTrainTest ? parseInt(walkForwardStep) : null
+            sizing_methods: sizingMethods
         };
 
         try {
-            // Determine the mode and prepare appropriate data
-            let saveData;
-            if (results.walk_forward_mode) {
-                // Walk-forward mode - save complete walk-forward results
-                saveData = {
-                    params: params,
-                    results: results  // Send entire walk-forward structure
-                };
-            } else {
-                // Normal or train/test mode
-                saveData = {
-                    params: params,
-                    results: results.results || results
-                };
-            }
+            const saveData = {
+                params: params,
+                results: results
+            };
 
             const response = await fetch('http://127.0.0.1:8000/api/save_optimization_results', {
                 method: 'POST',
@@ -367,36 +226,12 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
         <div className="p-4 bg-white shadow rounded-lg">
             <div className="flex justify-between items-center mb-4">
                 <h2 className="text-2xl font-bold">Parameter Optimization</h2>
-                <div className="flex gap-2">
-                    <label className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition flex items-center cursor-pointer">
-                        <span className="mr-2">📂</span> Load Results
-                        <input
-                            type="file"
-                            accept=".txt"
-                            className="hidden"
-                            onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) {
-                                    handleLoadResults(file);
-                                }
-                            }}
-                        />
-                    </label>
-                    <div className="flex justify-between items-center mb-6">
-                        <button
-                            onClick={onBack}
-                            className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition"
-                        >
-                            ← Back to Dashboard
-                        </button>
-                        <button
-                            onClick={onGoToAnalysis}
-                            className="px-4 py-2 bg-indigo-500 text-white rounded hover:bg-indigo-600 transition font-semibold"
-                        >
-                            Go to Analysis 📊
-                        </button>
-                    </div>
-                </div>
+                <button
+                    onClick={onBack}
+                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition"
+                >
+                    ← Back to Dashboard
+                </button>
             </div>
 
             <div className="space-y-6">
@@ -423,330 +258,6 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, onGoToAnalysis
                             />
                         </div>
                     </div>
-                </div>
-
-                {/* Train/Test Split */}
-                <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                    <label className="flex items-center space-x-2 mb-3">
-                        <input
-                            type="checkbox"
-                            checked={enableTrainTest}
-                            onChange={(e) => {
-                                setEnableTrainTest(e.target.checked);
-                                // Auto-disable Walk-Forward when Train/Test Split is disabled
-                                if (!e.target.checked && enableWalkForward) {
-                                    setEnableWalkForward(false);
-                                }
-                            }}
-                            className="h-4 w-4 text-blue-600 border-gray-300 rounded"
-                        />
-                        <span className="text-lg font-semibold text-gray-700">
-                            Enable Train/Test Split
-                        </span>
-                    </label>
-
-                    {enableTrainTest && (
-                        <div className="mt-4 space-y-4 bg-blue-50 p-4 rounded border border-blue-200">
-                            <p className="text-sm text-blue-800 mb-3">
-                                Optimize on training period, then test top N results on test period. Uses Date Range as overall period.
-                            </p>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Training Period (years)</label>
-                                    <input
-                                        type="number"
-                                        value={trainYears}
-                                        onChange={(e) => setTrainYears(e.target.value)}
-                                        min="1"
-                                        step="1"
-                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Test Period (months)</label>
-                                    <input
-                                        type="number"
-                                        value={testMonths}
-                                        onChange={(e) => setTestMonths(e.target.value)}
-                                        min="1"
-                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Top N to Test</label>
-                                    <input
-                                        type="number"
-                                        value={topNForTest}
-                                        onChange={(e) => setTopNForTest(e.target.value)}
-                                        min="1"
-                                        max="100"
-                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Date Preview */}
-                            {startDate && trainYears && testMonths && (
-                                <div className="mt-4 p-3 bg-white rounded border border-blue-300">
-                                    <p className="text-xs font-semibold text-gray-600 mb-2">📅 Period Preview:</p>
-                                    <div className="grid grid-cols-2 gap-3 text-sm">
-                                        <div>
-                                            <span className="font-medium text-green-700">Training:</span>
-                                            <div className="text-gray-700 ml-2">
-                                                {(() => {
-                                                    const start = new Date(startDate);
-                                                    const end = new Date(start);
-                                                    end.setMonth(end.getMonth() + parseInt(trainYears) * 12);
-                                                    end.setDate(end.getDate() - 1);
-                                                    return `${start.toLocaleDateString('en-CA')} to ${end.toLocaleDateString('en-CA')}`;
-                                                })()}
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <span className="font-medium text-blue-700">Test:</span>
-                                            <div className="text-gray-700 ml-2">
-                                                {(() => {
-                                                    const trainStart = new Date(startDate);
-                                                    const trainEnd = new Date(trainStart);
-                                                    trainEnd.setMonth(trainEnd.getMonth() + parseInt(trainYears) * 12);
-                                                    trainEnd.setDate(trainEnd.getDate() - 1);
-                                                    const testStart = new Date(trainEnd);
-                                                    testStart.setDate(testStart.getDate() + 1);
-                                                    const testEnd = new Date(testStart);
-                                                    testEnd.setMonth(testEnd.getMonth() + parseInt(testMonths));
-                                                    testEnd.setDate(testEnd.getDate() - 1);
-                                                    return `${testStart.toLocaleDateString('en-CA')} to ${testEnd.toLocaleDateString('en-CA')}`;
-                                                })()}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Scoring Configuration */}
-                            <div className="mt-4">
-                                <button
-                                    onClick={() => setShowScoringConfig(!showScoringConfig)}
-                                    className="text-sm text-blue-700 hover:text-blue-900 underline font-medium"
-                                >
-                                    {showScoringConfig ? '▼' : '▶'} Advanced: Configure Scoring Parameters
-                                </button>
-
-                                {showScoringConfig && (
-                                    <div className="mt-3 p-4 bg-yellow-50 rounded border border-yellow-300">
-                                        <h4 className="font-semibold text-sm mb-3">Scoring Configuration</h4>
-
-                                        <div className="grid grid-cols-3 gap-4">
-                                            {/* CAGR Settings */}
-                                            <div className="col-span-3">
-                                                <p className="font-medium text-sm mb-2 text-green-700">Train CAGR Thresholds & Weight</p>
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Min CAGR (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={cagrMin}
-                                                    onChange={(e) => setCagrMin(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Max CAGR (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={cagrMax}
-                                                    onChange={(e) => setCagrMax(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Weight (points)</label>
-                                                <input
-                                                    type="number"
-                                                    value={cagrWeight}
-                                                    onChange={(e) => setCagrWeight(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-
-                                            {/* DD Settings */}
-                                            <div className="col-span-3">
-                                                <p className="font-medium text-sm mb-2 mt-2 text-red-700">Train Max DD Thresholds & Weight</p>
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Min DD (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={ddMin}
-                                                    onChange={(e) => setDdMin(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Max DD (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={ddMax}
-                                                    onChange={(e) => setDdMax(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Weight (points)</label>
-                                                <input
-                                                    type="number"
-                                                    value={ddWeight}
-                                                    onChange={(e) => setDdWeight(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-
-                                            {/* Test CAGR Settings */}
-                                            <div className="col-span-3">
-                                                <p className="font-medium text-sm mb-2 mt-4 text-green-700 border-t pt-3">Test CAGR Thresholds & Weight</p>
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Min Test CAGR (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testCagrMin}
-                                                    onChange={(e) => setTestCagrMin(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Max Test CAGR (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testCagrMax}
-                                                    onChange={(e) => setTestCagrMax(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Weight (points)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testCagrWeight}
-                                                    onChange={(e) => setTestCagrWeight(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-
-                                            {/* Test DD Settings */}
-                                            <div className="col-span-3">
-                                                <p className="font-medium text-sm mb-2 mt-2 text-red-700">Test Max DD Thresholds & Weight</p>
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Min Test DD (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testDdMin}
-                                                    onChange={(e) => setTestDdMin(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Max Test DD (%)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testDdMax}
-                                                    onChange={(e) => setTestDdMax(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-medium text-gray-700">Weight (points)</label>
-                                                <input
-                                                    type="number"
-                                                    value={testDdWeight}
-                                                    onChange={(e) => setTestDdWeight(e.target.value)}
-                                                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-3 p-2 bg-white rounded border border-yellow-400">
-                                            <p className="text-xs text-gray-700">
-                                                <strong>Max Score:</strong> {enableTrainTest ? (parseFloat(cagrWeight) + parseFloat(ddWeight) + parseFloat(testCagrWeight) + parseFloat(testDdWeight)) : parseFloat(cagrWeight) + parseFloat(ddWeight)} points
-                                                {enableTrainTest && (
-                                                    <span className="ml-2 text-gray-600">
-                                                        (Train: {parseFloat(cagrWeight) + parseFloat(ddWeight)}, Test: {parseFloat(testCagrWeight) + parseFloat(testDdWeight)})
-                                                    </span>
-                                                )}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Walk-Forward Analysis - always enabled with Train/Test */}
-                            {enableTrainTest && (
-                                <div className="mt-4 p-4 bg-purple-50 rounded border border-purple-200">
-                                    <h4 className="font-semibold text-purple-900 mb-2">Walk-Forward Analysis</h4>
-                                    <p className="text-xs text-purple-800 mb-3">
-                                        Run multiple train/test windows across time period
-                                    </p>
-
-                                    <div className="grid grid-cols-1 gap-4">
-                                        <div>
-                                            <div className="flex justify-between items-center mb-1">
-                                                <label className="block text-xs font-medium text-gray-700">Step Size (months)</label>
-                                                <label className="flex items-center space-x-1 cursor-pointer">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={walkForwardDynamicStep}
-                                                        onChange={(e) => setWalkForwardDynamicStep(e.target.checked)}
-                                                        className="h-3 w-3 text-purple-600 border-gray-300 rounded focus:ring-purple-500"
-                                                    />
-                                                    <span className="text-xs font-medium text-purple-700">Dynamic (use winner's rebalance)</span>
-                                                </label>
-                                            </div>
-                                            <input
-                                                type="number"
-                                                value={walkForwardStep}
-                                                onChange={(e) => setWalkForwardStep(e.target.value)}
-                                                min="1"
-                                                disabled={walkForwardDynamicStep}
-                                                className={`mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-sm ${walkForwardDynamicStep ? 'bg-gray-100 text-gray-500' : ''}`}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Window count preview */}
-                                    {startDate && endDate && trainYears && testMonths && walkForwardStep && (
-                                        <div className="p-2 bg-white rounded border border-purple-400 mt-3">
-                                            <p className="text-xs text-gray-700">
-                                                <strong>Estimated Windows:</strong> {(() => {
-                                                    const start = new Date(startDate);
-                                                    const end = new Date(endDate);
-                                                    const trainM = parseInt(trainYears) * 12;
-                                                    const testM = parseInt(testMonths);
-                                                    const stepM = parseInt(walkForwardStep);
-
-                                                    let count = 0;
-                                                    let current = new Date(start);
-
-                                                    while (true) {
-                                                        const testEnd = new Date(current);
-                                                        testEnd.setMonth(testEnd.getMonth() + trainM + testM);
-                                                        if (testEnd > end) break;
-                                                        count++;
-                                                        current.setMonth(current.getMonth() + stepM);
-                                                    }
-
-                                                    return count;
-                                                })()} windows
-                                                <span className="ml-2 text-gray-600">
-                                                    (Train: {trainYears}y, Test: {testMonths}mo, Step: {walkForwardStep}mo)
-                                                </span>
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    )}
                 </div>
 
                 {/* Broker Presets */}
