@@ -956,6 +956,10 @@ class OptimizationRequest(BaseModel):
     margin_enabled: bool
     strategies: List[str]  # ['scoring', 'momentum']
     sizing_methods: List[str]  # ['equal', 'var']
+    rebalance_keep_position_enabled: bool = False
+    rebalance_keep_profit_months_range: Optional[OptimizationRangeRequest] = None
+    rebalance_keep_profit_pct_range: Optional[OptimizationRangeRequest] = None
+    rebalance_keep_max_months_range: Optional[OptimizationRangeRequest] = None
 
 
 @app.post("/api/optimize")
@@ -1033,19 +1037,60 @@ def run_optimization_endpoint(request: OptimizationRequest):
     else:
         sma_period_values = [-1]
     
+    # Keep Profitable Positions ranges (optional)
+    if request.rebalance_keep_position_enabled:
+        pm_range = request.rebalance_keep_profit_months_range
+        pp_range = request.rebalance_keep_profit_pct_range
+        mm_range = request.rebalance_keep_max_months_range
+
+        keep_profit_months_values = list(range(
+            int(pm_range.min), int(pm_range.max) + 1, int(pm_range.step)
+        )) if pm_range else [0]
+
+        if pp_range:
+            keep_profit_pct_values = []
+            v = float(pp_range.min)
+            step = float(pp_range.step)
+            while v <= float(pp_range.max) + 1e-9:
+                keep_profit_pct_values.append(round(v, 2))
+                v += step
+        else:
+            keep_profit_pct_values = [1.0]
+
+        keep_max_months_values = list(range(
+            int(mm_range.min), int(mm_range.max) + 1, int(mm_range.step)
+        )) if mm_range else [5]
+
+        keep_position_combinations = [
+            (True, pm, pp, mm)
+            for pm in keep_profit_months_values
+            for pp in keep_profit_pct_values
+            for mm in keep_max_months_values
+        ]
+    else:
+        keep_position_combinations = [(False, 0, 1.0, 5)]
+
     # Generate all combinations
     results = []
+    strategy_sub_combinations = 0
+    for strategy_name in request.strategies:
+        if strategy_name == 'momentum':
+            strategy_sub_combinations += (
+                len(momentum_lookback_values) *
+                len(request.filter_negative_momentum) *
+                len(sma_period_values)
+            )
+        else:
+            strategy_sub_combinations += 1
+
     total_combinations = (
-        len(request.brokers) * 
-        len(n_tickers_values) * 
+        len(request.brokers) *
+        len(n_tickers_values) *
         len(rebalance_period_values) *
-        len(stop_loss_values) * 
-        len(request.strategies) * 
+        len(stop_loss_values) *
         len(request.sizing_methods) *
-        len(request.sizing_methods) *
-        len(momentum_lookback_values) * # Only used when momentum is selected
-        len(request.filter_negative_momentum) * # Only used when momentum is selected
-        len(sma_period_values) # Only used when momentum is selected
+        strategy_sub_combinations *
+        len(keep_position_combinations)
     )
     
     # Initialize progress tracker - removed
@@ -1071,67 +1116,78 @@ def run_optimization_endpoint(request: OptimizationRequest):
                                 for lookback_days in lookback_values:
                                     for filter_neg_mom in filter_values:
                                         for sma_period in sma_values:
-                                            current_test += 1
-                                            
-                                            # Create strategy
-                                            if strategy_name == 'momentum':
-                                                strategy = MomentumStrategy(n_tickers, rebalance_period, 'months', df, lookback_days, filter_neg_mom, sma_period)
-                                            elif strategy_name == 'scoring':
-                                                strategy = ScoringStrategy(n_tickers, rebalance_period, 'months', df)
-                                            else:
-                                                continue
-                                            
-                                            # Run backtest
-                                            try:
-                                                portfolio = run_backtest(
-                                                    strategy,
-                                                    df,
-                                                    10000,  # Fixed initial capital
-                                                    request.start_date,
-                                                    request.end_date,
-                                                    stop_loss_pct / 100 if stop_loss_pct else None,
-                                                    False,  # smart_stop_loss
-                                                    broker_config['transaction_fee_enabled'],
-                                                    broker_config['transaction_fee_type'],
-                                                    broker_config['transaction_fee_value'],
-                                                    broker_config['capital_gains_tax_enabled'],
-                                                    broker_config['capital_gains_tax_pct'],
-                                                    request.margin_enabled,
-                                                    sizing_method,
-                                                    ticker_groups=ticker_groups
-                                                )
+                                            for keep_enabled, keep_profit_months, keep_profit_pct, keep_max_months in keep_position_combinations:
+                                                current_test += 1
                                                 
-                                                metrics = calculate_metrics(portfolio)
-                                                
-                                                # Store result with parameters
-                                                result = {
-                                                    'test_number': current_test,
-                                                    'broker': broker,
-                                                    'n_tickers': n_tickers,
-                                                    'rebalance_period': rebalance_period,
-                                                    'stop_loss_pct': stop_loss_pct,
-                                                    'strategy': strategy_name,
-                                                    'sizing_method': sizing_method,
-                                                    'margin_enabled': request.margin_enabled,
-                                                    'cagr': metrics.get('cagr', 0),
-                                                    'max_drawdown': metrics.get('max_drawdown', 0),
-                                                    'final_value': metrics.get('final_value', 0),
-                                                    'total_return': metrics.get('total_return', 0)
-                                                }
-                                                
-                                                # Add momentum specific params
+                                                # Create strategy
                                                 if strategy_name == 'momentum':
-                                                    result['momentum_lookback_days'] = lookback_days
-                                                    result['filter_negative_momentum'] = filter_neg_mom
-                                                    result['sma_period'] = sma_period
+                                                    strategy = MomentumStrategy(n_tickers, rebalance_period, 'months', df, lookback_days, filter_neg_mom, sma_period)
+                                                elif strategy_name == 'scoring':
+                                                    strategy = ScoringStrategy(n_tickers, rebalance_period, 'months', df)
+                                                else:
+                                                    continue
                                                 
-                                                results.append(result)
-                                            except Exception as e:
-                                                import traceback
-                                                print(f"Error in test {current_test}: {e}")
-                                                traceback.print_exc()
-                                                # Continue with next combination
-                                                continue
+                                                # Run backtest
+                                                try:
+                                                    portfolio = run_backtest(
+                                                        strategy,
+                                                        df,
+                                                        10000,  # Fixed initial capital
+                                                        request.start_date,
+                                                        request.end_date,
+                                                        stop_loss_pct / 100 if stop_loss_pct else None,
+                                                        False,  # smart_stop_loss
+                                                        broker_config['transaction_fee_enabled'],
+                                                        broker_config['transaction_fee_type'],
+                                                        broker_config['transaction_fee_value'],
+                                                        broker_config['capital_gains_tax_enabled'],
+                                                        broker_config['capital_gains_tax_pct'],
+                                                        request.margin_enabled,
+                                                        sizing_method,
+                                                        ticker_groups=ticker_groups,
+                                                        rebalance_keep_position_enabled=keep_enabled,
+                                                        rebalance_keep_profit_months=keep_profit_months,
+                                                        rebalance_keep_profit_pct=keep_profit_pct,
+                                                        rebalance_keep_max_months=keep_max_months
+                                                    )
+                                                    
+                                                    metrics = calculate_metrics(portfolio)
+                                                    
+                                                    # Store result with parameters
+                                                    result = {
+                                                        'test_number': current_test,
+                                                        'broker': broker,
+                                                        'n_tickers': n_tickers,
+                                                        'rebalance_period': rebalance_period,
+                                                        'stop_loss_pct': stop_loss_pct,
+                                                        'strategy': strategy_name,
+                                                        'sizing_method': sizing_method,
+                                                        'margin_enabled': request.margin_enabled,
+                                                        'rebalance_keep_position_enabled': keep_enabled,
+                                                        'cagr': metrics.get('cagr', 0),
+                                                        'max_drawdown': metrics.get('max_drawdown', 0),
+                                                        'final_value': metrics.get('final_value', 0),
+                                                        'total_return': metrics.get('total_return', 0)
+                                                    }
+                                                    
+                                                    if keep_enabled:
+                                                        result['rebalance_keep_profit_months'] = keep_profit_months
+                                                        result['rebalance_keep_profit_pct'] = keep_profit_pct
+                                                        result['rebalance_keep_max_months'] = keep_max_months
+                                                    
+                                                    # Add momentum specific params
+                                                    if strategy_name == 'momentum':
+                                                        result['momentum_lookback_days'] = lookback_days
+                                                        result['filter_negative_momentum'] = filter_neg_mom
+                                                        result['sma_period'] = sma_period
+                                                    
+                                                    results.append(result)
+                                                except Exception as e:
+                                                    import traceback
+                                                    print(f"Error in test {current_test}: {e}")
+                                                    traceback.print_exc()
+                                                    # Continue with next combination
+                                                    continue
         
         # Sort results by CAGR and Max Drawdown (descending)
         results.sort(key=lambda x: (-x['cagr'], -x['max_drawdown']))
@@ -1185,6 +1241,8 @@ async def save_optimization_results(request: SaveOptimizationResultsRequest):
             f.write(f"Momentum Lookback: {request.params.momentum_lookback_range}\n")
             if request.params.stop_loss_range:
                 f.write(f"Stop Loss: {request.params.stop_loss_range}\n")
+            if request.params.rebalance_keep_position_enabled:
+                f.write(f"Keep Profitable Positions: Period={request.params.rebalance_keep_profit_months_range}, MinProfit%={request.params.rebalance_keep_profit_pct_range}, MaxExt={request.params.rebalance_keep_max_months_range}\n")
             
             f.write("\n" + "=" * 50 + "\n\n")
             f.write("Top 300 Results:\n")

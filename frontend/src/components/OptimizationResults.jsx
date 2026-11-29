@@ -7,6 +7,10 @@ const OptimizationResults = ({ results, onSave }) => {
 
     const { total_tests, completed_tests, results: testResults } = results;
 
+    const showStopLoss = testResults?.some((r) => r.stop_loss_pct != null);
+    const showSma = testResults?.some((r) => r.sma_period != null && r.sma_period !== -1);
+    const showKeepPosition = testResults?.some((r) => r.rebalance_keep_position_enabled);
+
     return (
         <div className="mt-6 p-4 bg-white shadow rounded-lg">
             <div className="flex justify-between items-center mb-4">
@@ -37,9 +41,20 @@ const OptimizationResults = ({ results, onSave }) => {
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">N Tickers</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rebalance (mo)</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Lookback (d)</th>
-                                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stop Loss (%)</th>
+                                {showStopLoss && (
+                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stop Loss (%)</th>
+                                )}
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Filter Neg. Mom.</th>
-                                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SMA</th>
+                                {showSma && (
+                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SMA</th>
+                                )}
+                                {showKeepPosition && (
+                                    <>
+                                        <th className="px-3 py-3 text-left text-xs font-medium text-green-700 uppercase tracking-wider bg-green-50/50">Profit Period (mo)</th>
+                                        <th className="px-3 py-3 text-left text-xs font-medium text-green-700 uppercase tracking-wider bg-green-50/50">Min. Profit (%)</th>
+                                        <th className="px-3 py-3 text-left text-xs font-medium text-green-700 uppercase tracking-wider bg-green-50/50">Max Ext. (mo)</th>
+                                    </>
+                                )}
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Strategy</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sizing</th>
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-green-50">CAGR</th>
@@ -59,15 +74,32 @@ const OptimizationResults = ({ results, onSave }) => {
                                     <td className="px-3 py-3 text-sm text-gray-900">
                                         {result.momentum_lookback_days || '-'}
                                     </td>
-                                    <td className="px-3 py-3 text-sm text-gray-900">
-                                        {result.stop_loss_pct ? `${result.stop_loss_pct}%` : '-'}
-                                    </td>
+                                    {showStopLoss && (
+                                        <td className="px-3 py-3 text-sm text-gray-900">
+                                            {result.stop_loss_pct ? `${result.stop_loss_pct}%` : '-'}
+                                        </td>
+                                    )}
                                     <td className="px-3 py-3 text-sm text-gray-900">
                                         {result.filter_negative_momentum !== undefined ? (result.filter_negative_momentum ? 'Yes' : 'No') : '-'}
                                     </td>
-                                    <td className="px-3 py-3 text-sm text-gray-900">
-                                        {result.sma_period && result.sma_period !== -1 ? result.sma_period : '-'}
-                                    </td>
+                                    {showSma && (
+                                        <td className="px-3 py-3 text-sm text-gray-900">
+                                            {result.sma_period && result.sma_period !== -1 ? result.sma_period : '-'}
+                                        </td>
+                                    )}
+                                    {showKeepPosition && (
+                                        <>
+                                            <td className="px-3 py-3 text-sm text-gray-900 bg-green-50/30">
+                                                {result.rebalance_keep_position_enabled ? result.rebalance_keep_profit_months : '-'}
+                                            </td>
+                                            <td className="px-3 py-3 text-sm text-gray-900 bg-green-50/30">
+                                                {result.rebalance_keep_position_enabled ? `${result.rebalance_keep_profit_pct}%` : '-'}
+                                            </td>
+                                            <td className="px-3 py-3 text-sm text-gray-900 bg-green-50/30">
+                                                {result.rebalance_keep_position_enabled ? result.rebalance_keep_max_months : '-'}
+                                            </td>
+                                        </>
+                                    )}
                                     <td className="px-3 py-3 text-sm text-gray-900">{result.strategy}</td>
                                     <td className="px-3 py-3 text-sm text-gray-900">{result.sizing_method}</td>
                                     <td className="px-3 py-3 text-sm font-semibold text-green-700 bg-green-50">

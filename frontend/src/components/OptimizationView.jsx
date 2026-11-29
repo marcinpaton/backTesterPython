@@ -25,6 +25,18 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => 
     const [rebalancePeriodMax, setRebalancePeriodMax] = useState(1);
     const [rebalancePeriodStep, setRebalancePeriodStep] = useState(1);
 
+    // Keep Profitable Positions ranges (optional)
+    const [rebalanceKeepEnabled, setRebalanceKeepEnabled] = useState(false);
+    const [rebalanceKeepProfitMonthsMin, setRebalanceKeepProfitMonthsMin] = useState(0);
+    const [rebalanceKeepProfitMonthsMax, setRebalanceKeepProfitMonthsMax] = useState(6);
+    const [rebalanceKeepProfitMonthsStep, setRebalanceKeepProfitMonthsStep] = useState(1);
+    const [rebalanceKeepProfitPctMin, setRebalanceKeepProfitPctMin] = useState(2);
+    const [rebalanceKeepProfitPctMax, setRebalanceKeepProfitPctMax] = useState(5);
+    const [rebalanceKeepProfitPctStep, setRebalanceKeepProfitPctStep] = useState(1);
+    const [rebalanceKeepMaxMonthsMin, setRebalanceKeepMaxMonthsMin] = useState(2);
+    const [rebalanceKeepMaxMonthsMax, setRebalanceKeepMaxMonthsMax] = useState(6);
+    const [rebalanceKeepMaxMonthsStep, setRebalanceKeepMaxMonthsStep] = useState(1);
+
     // Momentum lookback period range (in days)
     const [momentumLookbackMin, setMomentumLookbackMin] = useState(120);
     const [momentumLookbackMax, setMomentumLookbackMax] = useState(120);
@@ -133,7 +145,23 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => 
             filter_negative_momentum: filterNegativeMomentum,
             margin_enabled: marginEnabled,
             strategies: strategies,
-            sizing_methods: sizingMethods
+            sizing_methods: sizingMethods,
+            rebalance_keep_position_enabled: rebalanceKeepEnabled,
+            rebalance_keep_profit_months_range: rebalanceKeepEnabled ? {
+                min: parseInt(rebalanceKeepProfitMonthsMin),
+                max: parseInt(rebalanceKeepProfitMonthsMax),
+                step: parseInt(rebalanceKeepProfitMonthsStep)
+            } : null,
+            rebalance_keep_profit_pct_range: rebalanceKeepEnabled ? {
+                min: parseFloat(rebalanceKeepProfitPctMin),
+                max: parseFloat(rebalanceKeepProfitPctMax),
+                step: parseFloat(rebalanceKeepProfitPctStep)
+            } : null,
+            rebalance_keep_max_months_range: rebalanceKeepEnabled ? {
+                min: parseInt(rebalanceKeepMaxMonthsMin),
+                max: parseInt(rebalanceKeepMaxMonthsMax),
+                step: parseInt(rebalanceKeepMaxMonthsStep)
+            } : null
         };
 
         onRunOptimization(params, autoSaveAfterOptimization);
@@ -193,7 +221,23 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => 
             filter_negative_momentum: filterNegativeMomentum,
             margin_enabled: marginEnabled,
             strategies: strategies,
-            sizing_methods: sizingMethods
+            sizing_methods: sizingMethods,
+            rebalance_keep_position_enabled: rebalanceKeepEnabled,
+            rebalance_keep_profit_months_range: rebalanceKeepEnabled ? {
+                min: parseInt(rebalanceKeepProfitMonthsMin),
+                max: parseInt(rebalanceKeepProfitMonthsMax),
+                step: parseInt(rebalanceKeepProfitMonthsStep)
+            } : null,
+            rebalance_keep_profit_pct_range: rebalanceKeepEnabled ? {
+                min: parseFloat(rebalanceKeepProfitPctMin),
+                max: parseFloat(rebalanceKeepProfitPctMax),
+                step: parseFloat(rebalanceKeepProfitPctStep)
+            } : null,
+            rebalance_keep_max_months_range: rebalanceKeepEnabled ? {
+                min: parseInt(rebalanceKeepMaxMonthsMin),
+                max: parseInt(rebalanceKeepMaxMonthsMax),
+                step: parseInt(rebalanceKeepMaxMonthsStep)
+            } : null
         };
 
         try {
@@ -369,6 +413,138 @@ const OptimizationView = ({ onRunOptimization, isLoading, onBack, results }) => 
                             />
                         </div>
                     </div>
+                </div>
+
+                {/* Keep Profitable Positions Option */}
+                <div className="p-4 bg-green-50/40 rounded-lg border border-green-200">
+                    <label className="flex items-center space-x-2 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={rebalanceKeepEnabled}
+                            onChange={(e) => setRebalanceKeepEnabled(e.target.checked)}
+                            className="h-4 w-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
+                        />
+                        <span className="text-lg font-semibold text-gray-700">
+                            Keep Profitable Positions <span className="text-gray-500 font-normal italic text-sm">(skip rebalance sell)</span>
+                        </span>
+                    </label>
+
+                    {rebalanceKeepEnabled && (
+                        <div className="mt-4 space-y-4 pl-4 border-l-2 border-green-200">
+                            <div>
+                                <h4 className="text-sm font-semibold text-gray-700 mb-2">
+                                    Profit Period (mo.) <span className="text-xs font-normal text-gray-500">(0 = since purchase)</span>
+                                </h4>
+                                <div className="grid grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Min</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={rebalanceKeepProfitMonthsMin}
+                                            onChange={(e) => setRebalanceKeepProfitMonthsMin(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Max</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={rebalanceKeepProfitMonthsMax}
+                                            onChange={(e) => setRebalanceKeepProfitMonthsMax(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Step</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={rebalanceKeepProfitMonthsStep}
+                                            onChange={(e) => setRebalanceKeepProfitMonthsStep(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 className="text-sm font-semibold text-gray-700 mb-2">Min. Profit (%)</h4>
+                                <div className="grid grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Min</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.1"
+                                            value={rebalanceKeepProfitPctMin}
+                                            onChange={(e) => setRebalanceKeepProfitPctMin(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Max</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.1"
+                                            value={rebalanceKeepProfitPctMax}
+                                            onChange={(e) => setRebalanceKeepProfitPctMax(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Step</label>
+                                        <input
+                                            type="number"
+                                            min="0.1"
+                                            step="0.1"
+                                            value={rebalanceKeepProfitPctStep}
+                                            onChange={(e) => setRebalanceKeepProfitPctStep(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 className="text-sm font-semibold text-gray-700 mb-2">Max Extension (mo.)</h4>
+                                <div className="grid grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Min</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={rebalanceKeepMaxMonthsMin}
+                                            onChange={(e) => setRebalanceKeepMaxMonthsMin(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Max</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={rebalanceKeepMaxMonthsMax}
+                                            onChange={(e) => setRebalanceKeepMaxMonthsMax(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Step</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={rebalanceKeepMaxMonthsStep}
+                                            onChange={(e) => setRebalanceKeepMaxMonthsStep(e.target.value)}
+                                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Momentum Lookback Period Range */}
