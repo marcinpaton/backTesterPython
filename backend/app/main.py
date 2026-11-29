@@ -1,19 +1,14 @@
 from __future__ import annotations
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
 from typing import Optional, List, Any, Dict
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from app.data_loader import download_data, smart_download_data, load_data, DATA_DIR, download_currency_rates, DATA_FILE, PORTFOLIO_DATA_FILE, PORTFOLIO_CURRENCY_DATA_FILE, CURRENCY_DATA_FILE
+from app.data_loader import smart_download_data, load_data, DATA_DIR, download_currency_rates, DATA_FILE, PORTFOLIO_DATA_FILE, PORTFOLIO_CURRENCY_DATA_FILE, CURRENCY_DATA_FILE
 from app.portfolio_replayer import PortfolioReplayer
 import uvicorn
 import os
 import json
-import asyncio
-import uuid
 import pandas as pd
-from queue import Queue
-from queue import Queue
 from datetime import datetime
 from app.currency_utils import infer_currency
 from app.ticker_group_parser import parse_ticker_group_file
@@ -541,7 +536,6 @@ class MomentumScanRequest(BaseModel):
 
 @app.post("/api/momentum_scan")
 def scan_momentum(request: MomentumScanRequest):
-    from datetime import timedelta
     from dateutil.relativedelta import relativedelta
     
     # Calculate start_date for optimization
@@ -837,12 +831,6 @@ def get_allocation_data(request: ScannerAllocationRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
-def get_data():
-    df = load_data()
-    if df is None:
-        raise HTTPException(status_code=404, detail="No data found. Please download data first.")
-    # Convert to JSON compatible format (simplified)
-    return {"columns": df.columns.tolist(), "index": df.index.astype(str).tolist(), "data": "Data loaded (preview)"}
 
 from app.backtester import run_backtest, calculate_metrics
 from app.strategies import RandomSelectionStrategy, MomentumStrategy, ScoringStrategy
@@ -956,7 +944,6 @@ class OptimizationRangeRequest(BaseModel):
     step: float
 
 class OptimizationRequest(BaseModel):
-    tickers: List[str] = []  # Deprecated/unused - ticker universe always comes from ticker groups
     start_date: str
     end_date: str
     brokers: List[str]  # ['bossa', 'interactive_brokers']
@@ -969,8 +956,6 @@ class OptimizationRequest(BaseModel):
     margin_enabled: bool
     strategies: List[str]  # ['scoring', 'momentum']
     sizing_methods: List[str]  # ['equal', 'var']
-    
-    use_ticker_groups: bool = True  # Deprecated/ignored - ticker groups from database are always used
 
 
 @app.post("/api/optimize")

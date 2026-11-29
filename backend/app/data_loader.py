@@ -4,7 +4,7 @@ import pandas as pd
 import os
 import pickle
 from datetime import datetime
-from typing import Optional, List, Tuple
+from typing import Optional
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
 DATA_FILE = os.path.join(DATA_DIR, "stock_prices.csv")
@@ -273,12 +273,6 @@ def smart_download_data(tickers: list[str], start_date: str, end_date: str, file
         os.remove(pickle_path)
 
     return {"message": "Data downloaded successfully", "path": filename}
-
-
-# Keep backward-compatible alias
-def download_data(tickers: list[str], start_date: str, end_date: str, filename: str = DATA_FILE):
-    """Alias for smart_download_data (kept for backward compatibility)."""
-    return smart_download_data(tickers, start_date, end_date, filename)
 
 CURRENCY_DATA_FILE = os.path.join(DATA_DIR, "currency_prices.csv")
 PORTFOLIO_CURRENCY_DATA_FILE = os.path.join(DATA_DIR, "portfolio_currency_prices.csv")

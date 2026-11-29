@@ -1,7 +1,7 @@
 """
 Database operations for custom_tickers table.
 """
-from typing import List, Optional, Dict, Any
+from typing import List
 from app.supabase_client import supabase, CUSTOM_TICKERS_TABLE
 
 def get_custom_tickers() -> List[str]:
@@ -42,30 +42,4 @@ def save_custom_tickers(tickers: List[str]) -> bool:
         return True
     except Exception as e:
         print(f"Error saving custom tickers: {e}")
-        return False
-
-def add_custom_ticker(ticker: str) -> bool:
-    """
-    Adds a single custom ticker.
-    """
-    try:
-        ticker = ticker.strip().upper()
-        if not ticker:
-            return False
-            
-        supabase.table(CUSTOM_TICKERS_TABLE).upsert({"ticker": ticker}).execute()
-        return True
-    except Exception as e:
-        print(f"Error adding custom ticker {ticker}: {e}")
-        return False
-
-def delete_custom_ticker(ticker: str) -> bool:
-    """
-    Deletes a single custom ticker.
-    """
-    try:
-        supabase.table(CUSTOM_TICKERS_TABLE).delete().eq("ticker", ticker.strip().upper()).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting custom ticker {ticker}: {e}")
         return False

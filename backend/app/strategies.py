@@ -1,7 +1,7 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
 import random
-from datetime import datetime, timedelta
+from datetime import datetime
 import pandas as pd
 
 class Strategy(ABC):
