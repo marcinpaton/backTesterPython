@@ -10,8 +10,8 @@ const MomentumScanner = ({ isLoading: isGlobalLoading }) => {
 
     // Scanner params
     const [lookbackDays, setLookbackDays] = useState(120);
-    const [nBestTickers, setNBestTickers] = useState(5);
-    const [smaPeriod, setSmaPeriod] = useState(-1);
+    const [nBestTickers, setNBestTickers] = useState(3);
+    const [smaPeriod, setSmaPeriod] = useState(200);
     const [excludedTickers, setExcludedTickers] = useState('');
 
     // Results state

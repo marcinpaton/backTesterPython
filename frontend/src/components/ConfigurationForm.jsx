@@ -3,10 +3,10 @@ import React, { useState, useEffect } from 'react';
 const ConfigurationForm = ({ onRunBacktest, isLoading, initialValues }) => {
   const [startDate, setStartDate] = useState(initialValues?.start_date || `${new Date().getFullYear()}-01-01`);
   const [endDate, setEndDate] = useState(initialValues?.end_date || new Date().toISOString().split('T')[0]);
-  const [nTickers, setNTickers] = useState(initialValues?.n_tickers || 5);
+  const [nTickers, setNTickers] = useState(initialValues?.n_tickers || 3);
   const [rebalancePeriod, setRebalancePeriod] = useState(initialValues?.rebalance_period || 1);
   const [rebalancePeriodUnit, setRebalancePeriodUnit] = useState(initialValues?.rebalance_period_unit || 'months');
-  const [stopLoss, setStopLoss] = useState(initialValues?.stop_loss_pct ? initialValues.stop_loss_pct * 100 : '');
+  const [stopLoss, setStopLoss] = useState(initialValues?.stop_loss_pct !== undefined ? (initialValues.stop_loss_pct ? initialValues.stop_loss_pct * 100 : '') : 20);
   const [smartStopLoss, setSmartStopLoss] = useState(initialValues?.smart_stop_loss || false);
   const [transactionFeeEnabled, setTransactionFeeEnabled] = useState(initialValues?.transaction_fee_enabled !== undefined ? initialValues.transaction_fee_enabled : true);
   const [transactionFeeType, setTransactionFeeType] = useState(initialValues?.transaction_fee_type || 'percentage');
@@ -29,7 +29,7 @@ const ConfigurationForm = ({ onRunBacktest, isLoading, initialValues }) => {
   const [initialCapital, setInitialCapital] = useState(initialValues?.initial_capital || 10000);
   const [momentumLookbackDays, setMomentumLookbackDays] = useState(initialValues?.momentum_lookback_days || 120);
   const [filterNegativeMomentum, setFilterNegativeMomentum] = useState(initialValues?.filter_negative_momentum || false);
-  const [smaPeriod, setSmaPeriod] = useState(initialValues?.sma_period !== undefined ? initialValues.sma_period : -1);
+  const [smaPeriod, setSmaPeriod] = useState(initialValues?.sma_period !== undefined ? initialValues.sma_period : 200);
 
   const [rebalanceKeepEnabled, setRebalanceKeepEnabled] = useState(initialValues?.rebalance_keep_position_enabled || false);
   const [rebalanceKeepProfitMonths, setRebalanceKeepProfitMonths] = useState(initialValues?.rebalance_keep_profit_months !== undefined ? initialValues.rebalance_keep_profit_months : 0);
